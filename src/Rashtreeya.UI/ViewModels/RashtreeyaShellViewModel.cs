@@ -8,10 +8,12 @@ using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Innvt.Framework.Abstractions.Lifecycle;
+using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.Avalonia.Controls;
 using Rashtreeya.Core.Domain;
 using Rashtreeya.Core.Services;
 using Rashtreeya.Infrastructure.Memory;
+using Rashtreeya.Infrastructure.Onboarding;
 
 namespace Rashtreeya.UI.ViewModels;
 
@@ -29,6 +31,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     private readonly CivicAnalysisEngine _analysisEngine;
     private readonly OptInPrimarySourceGroundingService _groundingService;
     private readonly CivicMemKernelService _memKernel;
+    private readonly RashtreeyaOnboardingCoordinator _onboarding;
     private int _disposed;
 
     [ObservableProperty] private string _activeNavId = "brief";
@@ -38,6 +41,34 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     [ObservableProperty] private bool _showSimulatedTrafficLights = true;
     [ObservableProperty] private bool _isCompactViewport;
     [ObservableProperty] private bool _isTabletSplitViewport;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
+    private bool _isOnboardingGateActive;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay))]
+    private bool _isOnboardingReplayMode;
+
+    [ObservableProperty] private InnvtOnboardingStep _activeOnboardingStep = InnvtOnboardingStep.Welcome;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay))]
+    private bool _isWhatsNewDialogOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
+    private bool _isBackupSettingsModalOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
+    private bool _isTermsModalOpen;
+
+    [ObservableProperty] private InnvtStartupRouteDecision _initialStartupRoute = InnvtStartupRouteDecision.WorkspaceReady;
+    [ObservableProperty] private InnvtBackupProvider _selectedBackupProvider = InnvtBackupProvider.LocalOnly;
+    [ObservableProperty] private string? _backupCustomPath;
+    [ObservableProperty] private InnvtBackupCadence _selectedBackupCadence = InnvtBackupCadence.Daily;
+    [ObservableProperty] private string _backupSettingsValidationError = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveOverlay))]
@@ -107,10 +138,62 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
 
     public CivicMemKernelService MemKernel => _memKernel;
     public CivicConceptCodexRegistry ConceptCodex => _conceptCodex;
+    public RashtreeyaOnboardingCoordinator OnboardingCoordinator => _onboarding;
+    public string CurrentAppVersion { get; }
+    public IReadOnlyList<InnvtOnboardingStoryItem> OnboardingStoryItems { get; }
+    public IReadOnlyList<InnvtDetectedBackupLocation> DetectedBackupLocations { get; private set; }
+    public InnvtWhatsNewRelease ActiveWhatsNewRelease { get; }
+
+    public string OnboardingHeadline => RashtreeyaOnboardingCoordinator.WelcomeHeadline;
+    public string OnboardingSubtitle => RashtreeyaOnboardingCoordinator.WelcomeSubtitle;
+    public string OnboardingTermsSummary => RashtreeyaOnboardingCoordinator.TermsSummary;
+    public string OnboardingFullAgreementText => RashtreeyaOnboardingCoordinator.FullAgreementText;
+    public string WhatsNewButtonLabel => $"What's New (v{CurrentAppVersion})";
+    public bool IsWorkspaceShellVisible => !IsOnboardingGateActive;
+    public bool HasBackupValidationError => !string.IsNullOrWhiteSpace(BackupSettingsValidationError);
+
+    public string ActiveBackupSummaryText =>
+        $"{RashtreeyaOnboardingCoordinator.FormatProviderDisplayName(_onboarding.CurrentState.BackupProvider)} · {_onboarding.CurrentState.BackupCadence} · CNSA 2.0 INNVTKE1 + ML-DSA-87";
+
+    public string ActiveBackupDirectoryDisplay =>
+        _onboarding.ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+
+    public string AcceptedTermsMetaText =>
+        _onboarding.CurrentState.TermsAcceptedVersion is { Length: > 0 } ver
+            ? $"Accepted {ver} ({_onboarding.CurrentState.TermsAcceptedUtc?.ToString("yyyy-MM-dd") ?? "Active"}) · Local-First & Strictly Non-Partisan"
+            : "Pending Acceptance · Local-First & Strictly Non-Partisan Charter";
+
     string IAsyncShutdownParticipant.Name => nameof(RashtreeyaShellViewModel);
 
     public RashtreeyaShellViewModel()
+        : this(RashtreeyaOnboardingCoordinator.CreateInMemoryCompleted(), RashtreeyaOnboardingCoordinator.CurrentAppVersion)
     {
+    }
+
+    public RashtreeyaShellViewModel(
+        RashtreeyaOnboardingCoordinator onboardingCoordinator,
+        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion)
+    {
+        ArgumentNullException.ThrowIfNull(onboardingCoordinator);
+        ArgumentException.ThrowIfNullOrWhiteSpace(currentAppVersion);
+
+        _onboarding = onboardingCoordinator;
+        CurrentAppVersion = currentAppVersion.Trim();
+        OnboardingStoryItems = RashtreeyaOnboardingCoordinator.BuildCivicStoryItems();
+        DetectedBackupLocations = _onboarding.DetectBackupLocations();
+        ActiveWhatsNewRelease = RashtreeyaOnboardingCoordinator.BuildWhatsNewRelease(CurrentAppVersion);
+
+        var persisted = _onboarding.CurrentState;
+        _selectedBackupProvider = persisted.BackupProvider;
+        _backupCustomPath = persisted.BackupCustomPath;
+        _selectedBackupCadence = persisted.BackupCadence;
+
+        // Synchronous zero-flash 3-state cold-start gate evaluated BEFORE mounting any view:
+        // FirstTimeOnboarding (persistent, never auto-dismisses) -> WhatsNewUpdate (once/version) -> WorkspaceReady.
+        _initialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
+        _isOnboardingGateActive = _initialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
+        _isWhatsNewDialogOpen = _initialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
+
         _analysisEngine = new CivicAnalysisEngine(_packRegistry);
         _groundingService = new OptInPrimarySourceGroundingService(_packRegistry);
         _memKernel = CivicMemKernelService.CreateDefault();
@@ -159,6 +242,11 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         RefreshQuickSearch();
     }
 
+    public static RashtreeyaShellViewModel CreateForLiveStartup(
+        string? stateDirectory = null,
+        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion) =>
+        new(RashtreeyaOnboardingCoordinator.CreatePersistent(stateDirectory), currentAppVersion);
+
     public bool IsCivicBriefVisible => !IsWelcomeVisible && ActiveNavId == "brief";
     public bool IsPolicyVisible => !IsWelcomeVisible && ActiveNavId == "policy";
     public bool IsStatementLensVisible => !IsWelcomeVisible && ActiveNavId == "lens";
@@ -167,8 +255,11 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
 
     public string ThemeToggleLabel => ActiveTheme == ThemeVariant.Dark ? "Light" : "Dark";
     public string OfflineBadgeText => IsAirGappedOfflineLock ? "100% OFFLINE · AIR-GAP" : "OFFLINE DEFAULT · OPT-IN READY";
-    public bool HasActiveOverlay => IsAskAvaOpen || IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen;
-    public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen;
+    public bool HasActiveOverlay => IsAskAvaOpen || IsModalDialogOpen || IsWhatsNewDialogOpen || (IsOnboardingGateActive && IsOnboardingReplayMode);
+    public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen || IsBackupSettingsModalOpen || IsTermsModalOpen;
+
+    partial void OnBackupSettingsValidationErrorChanged(string value) =>
+        OnPropertyChanged(nameof(HasBackupValidationError));
 
     partial void OnQuickSearchQueryChanged(string value) => RefreshQuickSearch();
 
@@ -454,12 +545,156 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     }
 
     [RelayCommand]
+    private void CompleteOnboarding(InnvtOnboardingCompletionArgs? args)
+    {
+        var provider = args?.BackupProvider ?? SelectedBackupProvider;
+        var customPath = args is not null ? args.BackupCustomPath : BackupCustomPath;
+        var cadence = args?.BackupCadence ?? SelectedBackupCadence;
+
+        var saved = _onboarding.CompleteOnboarding(
+            currentAppVersion: CurrentAppVersion,
+            backupProvider: provider,
+            backupCustomPath: customPath,
+            backupCadence: cadence);
+
+        SelectedBackupProvider = saved.BackupProvider;
+        BackupCustomPath = saved.BackupCustomPath;
+        SelectedBackupCadence = saved.BackupCadence;
+        IsOnboardingGateActive = false;
+        IsOnboardingReplayMode = false;
+        IsWhatsNewDialogOpen = false;
+        ActiveOnboardingStep = InnvtOnboardingStep.Welcome;
+        RefreshOnboardingDisplayBindings();
+        SelectSection("brief");
+    }
+
+    [RelayCommand]
+    private void AcknowledgeWhatsNew()
+    {
+        _ = _onboarding.MarkWhatsNewSeen(CurrentAppVersion);
+        IsWhatsNewDialogOpen = false;
+        RefreshOnboardingDisplayBindings();
+    }
+
+    [RelayCommand]
+    private void OpenWhatsNewFromSettings()
+    {
+        CloseNonBlockingModals();
+        IsWhatsNewDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void OpenTermsFromSettings()
+    {
+        CloseNonBlockingModals();
+        IsTermsModalOpen = true;
+    }
+
+    [RelayCommand]
+    private void OpenBackupSettingsFromSettings()
+    {
+        CloseNonBlockingModals();
+        DetectedBackupLocations = _onboarding.DetectBackupLocations();
+        OnPropertyChanged(nameof(DetectedBackupLocations));
+        var state = _onboarding.CurrentState;
+        SelectedBackupProvider = state.BackupProvider;
+        BackupCustomPath = state.BackupCustomPath;
+        SelectedBackupCadence = state.BackupCadence;
+        BackupSettingsValidationError = string.Empty;
+        IsBackupSettingsModalOpen = true;
+    }
+
+    [RelayCommand]
+    private void SaveBackupPreference()
+    {
+        if (SelectedBackupProvider == InnvtBackupProvider.CustomFolder &&
+            string.IsNullOrWhiteSpace(BackupCustomPath))
+        {
+            BackupSettingsValidationError = "Please enter a backup folder path or choose This Device (Local).";
+            return;
+        }
+
+        var saved = _onboarding.UpdateBackupPreference(
+            SelectedBackupProvider,
+            BackupCustomPath,
+            SelectedBackupCadence);
+        SelectedBackupProvider = saved.BackupProvider;
+        BackupCustomPath = saved.BackupCustomPath;
+        SelectedBackupCadence = saved.BackupCadence;
+        BackupSettingsValidationError = string.Empty;
+        IsBackupSettingsModalOpen = false;
+        RefreshOnboardingDisplayBindings();
+    }
+
+    [RelayCommand]
+    private void ResetBackupToLocal()
+    {
+        var saved = _onboarding.UpdateBackupPreference(
+            InnvtBackupProvider.LocalOnly,
+            backupCustomPath: null,
+            SelectedBackupCadence);
+        SelectedBackupProvider = saved.BackupProvider;
+        BackupCustomPath = saved.BackupCustomPath;
+        SelectedBackupCadence = saved.BackupCadence;
+        BackupSettingsValidationError = string.Empty;
+        IsBackupSettingsModalOpen = false;
+        RefreshOnboardingDisplayBindings();
+    }
+
+    [RelayCommand]
+    private void CancelBackupSettings()
+    {
+        var state = _onboarding.CurrentState;
+        SelectedBackupProvider = state.BackupProvider;
+        BackupCustomPath = state.BackupCustomPath;
+        SelectedBackupCadence = state.BackupCadence;
+        BackupSettingsValidationError = string.Empty;
+        IsBackupSettingsModalOpen = false;
+    }
+
+    [RelayCommand]
+    private void ReplayOnboardingTour()
+    {
+        CloseNonBlockingModals();
+        DetectedBackupLocations = _onboarding.DetectBackupLocations();
+        OnPropertyChanged(nameof(DetectedBackupLocations));
+        ActiveOnboardingStep = InnvtOnboardingStep.Welcome;
+        IsOnboardingReplayMode = true;
+        IsOnboardingGateActive = true;
+    }
+
+    [RelayCommand]
     private void CloseActiveOverlay()
+    {
+        CloseNonBlockingModals();
+        if (IsWhatsNewDialogOpen && _onboarding.CurrentState.OnboardingCompleted)
+        {
+            AcknowledgeWhatsNew();
+        }
+        // Mandatory FirstTimeOnboarding NEVER dismisses on Escape; only Settings replay can be dismissed.
+        if (IsOnboardingGateActive && IsOnboardingReplayMode)
+        {
+            IsOnboardingGateActive = false;
+            IsOnboardingReplayMode = false;
+        }
+    }
+
+    private void CloseNonBlockingModals()
     {
         IsAskAvaOpen = false;
         IsGroundingSheetOpen = false;
         IsConceptCodexOpen = false;
         IsQuickSearchOpen = false;
+        IsTermsModalOpen = false;
+        if (IsBackupSettingsModalOpen)
+            CancelBackupSettings();
+    }
+
+    private void RefreshOnboardingDisplayBindings()
+    {
+        OnPropertyChanged(nameof(ActiveBackupSummaryText));
+        OnPropertyChanged(nameof(ActiveBackupDirectoryDisplay));
+        OnPropertyChanged(nameof(AcceptedTermsMetaText));
     }
 
     public ValueTask DrainAsync(CancellationToken cancellationToken)

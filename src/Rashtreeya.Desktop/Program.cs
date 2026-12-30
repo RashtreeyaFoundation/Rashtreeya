@@ -201,7 +201,7 @@ public sealed class RashtreeyaDesktopApp : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _shellViewModel = new RashtreeyaShellViewModel();
+            _shellViewModel = RashtreeyaShellViewModel.CreateForLiveStartup();
             _mainWindow = new MainWindow(_shellViewModel);
             desktop.MainWindow = _mainWindow;
 

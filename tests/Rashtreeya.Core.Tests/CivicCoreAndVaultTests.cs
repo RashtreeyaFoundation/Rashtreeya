@@ -2,13 +2,17 @@
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
 using System.Collections.Immutable;
+using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.AI.Abstractions;
+using Innvt.Framework.Contracts.Onboarding;
+using Innvt.Framework.Core.Onboarding;
 using Microsoft.Data.Sqlite;
 using Rashtreeya.Core.Domain;
 using Rashtreeya.Core.Services;
 using Rashtreeya.Infrastructure.AI;
 using Rashtreeya.Infrastructure.Ingestion;
 using Rashtreeya.Infrastructure.Memory;
+using Rashtreeya.Infrastructure.Onboarding;
 using Rashtreeya.Infrastructure.Storage;
 
 namespace Rashtreeya.Core.Tests;
@@ -784,6 +788,132 @@ public sealed class CivicCoreAndVaultTests
         {
             if (Directory.Exists(tempDir))
                 Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Wave33_OnboardingGate_BackupChoice_And_PqcExport_RoundTrip_And_OpenSourceContract_Work_Deterministically()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave33-onboarding-{Guid.NewGuid():N}");
+        var stateDir = Path.Combine(tempRoot, "state");
+        var customBackupRoot = Path.Combine(tempRoot, "custom-drive");
+        var ossStateDir = Path.Combine(tempRoot, "oss-state");
+        Directory.CreateDirectory(stateDir);
+        Directory.CreateDirectory(customBackupRoot);
+        Directory.CreateDirectory(ossStateDir);
+
+        try
+        {
+            // 1. Fresh install -> FirstTimeOnboarding (persistent across cold restarts; NEVER auto-dismisses)
+            var firstBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, firstBoot.EvaluateStartupRoute("0.1.0"));
+
+            var secondBootBeforeCompletion = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, secondBootBeforeCompletion.EvaluateStartupRoute("0.1.0"));
+
+            // 2. WhatsApp-style backup choice detects all 6 providers + disabled Innvt One Coming Soon pill
+            var locations = firstBoot.DetectBackupLocations();
+            Assert.Equal(6, locations.Count);
+            Assert.Contains(locations, l => l.Provider == InnvtBackupProvider.LocalOnly && l.IsDetected);
+            Assert.Contains(locations, l => l.Provider == InnvtBackupProvider.AppleICloudDrive);
+            Assert.Contains(locations, l => l.Provider == InnvtBackupProvider.GoogleDrive);
+            Assert.Contains(locations, l => l.Provider == InnvtBackupProvider.OneDrive);
+            Assert.Contains(locations, l => l.Provider == InnvtBackupProvider.CustomFolder && l.IsDetected);
+            var innvtOne = Assert.Single(locations, l => l.Provider == InnvtBackupProvider.InnvtOneFuture);
+            Assert.True(innvtOne.IsComingSoon);
+            Assert.False(innvtOne.IsDetected);
+            Assert.Contains("Coming Soon", innvtOne.Subtitle, StringComparison.OrdinalIgnoreCase);
+
+            // InnvtOneFuture MUST fail closed if attempted as an active provider
+            Assert.Throws<ArgumentException>(() =>
+                firstBoot.CompleteOnboarding("0.1.0", InnvtBackupProvider.InnvtOneFuture, null, InnvtBackupCadence.Daily));
+
+            // 3. Complete onboarding with CustomFolder -> persisted cleanly -> returning boot on 0.1.0 is WorkspaceReady
+            var completed = firstBoot.CompleteOnboarding("0.1.0", InnvtBackupProvider.CustomFolder, customBackupRoot, InnvtBackupCadence.Weekly);
+            Assert.True(completed.OnboardingCompleted);
+            Assert.Equal(RashtreeyaOnboardingCoordinator.RequiredTermsVersion, completed.TermsAcceptedVersion);
+            Assert.Equal(InnvtBackupProvider.CustomFolder, completed.BackupProvider);
+            Assert.Equal(InnvtBackupCadence.Weekly, completed.BackupCadence);
+
+            var returningBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.WorkspaceReady, returningBoot.EvaluateStartupRoute("0.1.0"));
+
+            // 4. Wire configured WhatsApp-style backup destination directly to Phase 2 CNSA 2.0 INNVTKE1 + ML-DSA-87 export
+            var srcVaultPath = Path.Combine(tempRoot, "src-vault.db");
+            var dstVaultPath = Path.Combine(tempRoot, "dst-vault.db");
+            var srcVault = new RashtreeyaVaultStore(srcVaultPath, "wave33-vault-passphrase");
+            await srcVault.InitializeAsync(ct);
+
+            var engine = new CivicAnalysisEngine();
+            var policy = engine.DeconstructPolicyOffline(
+                documentId: "wave33-bill-1",
+                title: "Civic Literacy Backup Test Bill, 2026",
+                rawPrimaryText: CivicSampleCorpus.SampleFinanceBillRawText,
+                sourceAttribution: "egazette.gov.in · Bill 1 of 2026",
+                languageCode: "hi-IN");
+            await srcVault.UpsertPolicyAsync(policy, ct);
+
+            var (kemPub, kemPriv) = returningBoot.PqcBackupService.GenerateBackupEncryptionKeyPair();
+            var (sigPub, sigPriv) = returningBoot.PqcBackupService.GenerateBackupSigningKeyPair();
+
+            var receipt = await returningBoot.ExportEncryptedBackupToConfiguredDestinationAsync(
+                srcVault, kemPub, sigPub, sigPriv, appVersion: "0.1.0", backupId: "bk-wave33-custom", ct: ct);
+
+            Assert.StartsWith(Path.GetFullPath(customBackupRoot), receipt.DestinationDirectory, StringComparison.Ordinal);
+            Assert.True(File.Exists(receipt.BackupFilePath));
+            Assert.True(File.Exists(receipt.ManifestFilePath));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(receipt.BackupFilePath));
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(receipt.ManifestFilePath));
+            }
+
+            var manifestJson = await File.ReadAllTextAsync(receipt.ManifestFilePath, ct);
+            Assert.True(InnvtBackupLocationResolver.TryParseManifestJson(manifestJson, out var parsedManifest));
+            Assert.NotNull(parsedManifest);
+            Assert.Equal(RashtreeyaOnboardingCoordinator.ApplicationId, parsedManifest.ApplicationId);
+            Assert.Equal(InnvtBackupProvider.CustomFolder, parsedManifest.Provider);
+            Assert.Equal(InnvtBackupCadence.Weekly, parsedManifest.Cadence);
+            Assert.True(parsedManifest.EncryptedAtRest);
+
+            var dstVault = new RashtreeyaVaultStore(dstVaultPath, "wave33-restored-passphrase");
+            var restored = await returningBoot.PqcBackupService.RestoreVaultFromFileAsync(
+                dstVault, receipt.BackupFilePath, kemPriv, sigPub, ct);
+            Assert.True(restored.Succeeded);
+            Assert.Equal(policy.Title, (await dstVault.GetPolicyAsync("wave33-bill-1", ct))?.Title);
+
+            // 5. Version bump 0.1.0 -> 0.2.0 triggers WhatsNewUpdate ONCE, then WorkspaceReady
+            var upgradeBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.WhatsNewUpdate, upgradeBoot.EvaluateStartupRoute("0.2.0"));
+            var whatsNew = RashtreeyaOnboardingCoordinator.BuildWhatsNewRelease("0.2.0");
+            Assert.Equal("0.2.0", whatsNew.AppVersion);
+            Assert.Equal(3, whatsNew.Highlights.Count);
+
+            _ = upgradeBoot.MarkWhatsNewSeen("0.2.0");
+            var postUpgradeBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.WorkspaceReady, postUpgradeBoot.EvaluateStartupRoute("0.2.0"));
+
+            // 6. Apache-2.0 OpenSource contract onboarding gate & detector parity
+            var ossStore = new FileInnvtContractOnboardingStore(ossStateDir);
+            var ossGate = new InnvtContractOnboardingGate(ossStore);
+            Assert.Equal(InnvtContractStartupRoute.FirstTimeOnboarding, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+            ossStore.Save(new InnvtContractOnboardingState(
+                HasCompletedOnboarding: true,
+                AcceptedTermsVersion: RashtreeyaOnboardingCoordinator.RequiredTermsVersion,
+                LastSeenAppVersion: "0.1.0",
+                SelectedBackupProvider: InnvtContractBackupProvider.LocalOnly,
+                BackupCadence: InnvtContractBackupCadence.Daily,
+                CustomBackupDirectory: null,
+                UpdatedAtUtc: DateTimeOffset.UtcNow));
+            Assert.Equal(InnvtContractStartupRoute.WorkspaceReady, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+            Assert.Equal(InnvtContractStartupRoute.WhatsNewUpdate, ossGate.EvaluateStartupRoute("0.2.0", hasWhatsNewContent: true));
+            Assert.True(InnvtContractBackupDetector.DetectAvailableLocations(tempRoot).Count >= 5);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
         }
     }
 

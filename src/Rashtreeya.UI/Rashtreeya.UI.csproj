@@ -30,6 +30,8 @@
     <PackageReference Include="Innvt.Framework.Avalonia" />
   </ItemGroup>
   <ItemGroup Condition="'$(InnvtFrameworkMode)' == 'LocalSource'">
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Contracts/Innvt.Framework.Contracts.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Contracts.Avalonia/Innvt.Framework.Contracts.Avalonia.csproj" />
     <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Abstractions/Innvt.Framework.Abstractions.csproj" />
     <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Core/Innvt.Framework.Core.csproj" />
     <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Design/Innvt.Framework.Design.csproj" />

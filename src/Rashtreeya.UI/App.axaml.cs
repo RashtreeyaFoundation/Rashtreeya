@@ -97,10 +97,8 @@ public sealed class RashtreeyaApp : Application
     {
         if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
         {
-            var vm = new RashtreeyaShellViewModel
-            {
-                ShowSimulatedTrafficLights = false,
-            };
+            var vm = RashtreeyaShellViewModel.CreateForLiveStartup();
+            vm.ShowSimulatedTrafficLights = false;
             MobileShellViewModel = vm;
             singleView.MainView = new MainShellView { DataContext = vm };
 

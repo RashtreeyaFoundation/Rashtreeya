@@ -88,7 +88,9 @@ echo "[1/6] Publishing Rashtreeya.Desktop (Release, osx-arm64, self-contained, s
     -p:CustomAfterMicrosoftCommonTargets="${APP_ROOT}/eng/OfflineRuntimePack.targets" \
     -p:InnvtBuildArtifactsBase="${ARTIFACTS_BASE}" \
     -p:PublishSingleFile=false \
-    -p:IncludeNativeLibrariesForSelfExtract=false
+    -p:IncludeNativeLibrariesForSelfExtract=false \
+    -p:DebugType=None \
+    -p:DebugSymbols=false
 )
 
 echo "[2/6] Assembling Rashtreeya.app bundle structure..."

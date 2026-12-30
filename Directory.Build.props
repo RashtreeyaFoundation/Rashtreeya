@@ -64,6 +64,7 @@
   </Target>
 
   <PropertyGroup>
+    <InnvtTargetFramework Condition="'$(InnvtTargetFramework)' == ''">net10.0</InnvtTargetFramework>
     <TargetFramework>$(InnvtTargetFramework)</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

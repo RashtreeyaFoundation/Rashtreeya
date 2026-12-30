@@ -2,6 +2,7 @@
 <!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Rashtreeya.UI.Controls"
              xmlns:fw="using:Innvt.Framework.Avalonia.Controls"
              xmlns:views="using:Rashtreeya.UI.Views"
              x:Class="Rashtreeya.UI.Views.MainShellView">
@@ -11,8 +12,9 @@
     <Border Background="{DynamicResource RashtreeyaOrbNavy}" IsHitTestVisible="False" />
     <Border Background="{DynamicResource RashtreeyaOrbGreen}" IsHitTestVisible="False" />
 
-    <!-- Canonical InnvtSpatialShell — ZERO local shell forks! -->
+    <!-- Canonical InnvtSpatialShell — ZERO local shell forks! Hidden during mandatory first-run for zero-flash startup -->
     <fw:InnvtSpatialShell x:Name="SpatialShell"
+                          IsVisible="{Binding IsWorkspaceShellVisible}"
                           Margin="10"
                           AppName="Rashtreeya"
                           AppIconId="shield"
@@ -273,8 +275,142 @@
                          FontSize="10.5" Opacity="0.68" />
             </StackPanel>
           </Border>
+
+          <!-- Settings Re-Entry: WhatsApp-Style Backup Destination Modal (InnvtBackupPreferenceStep) -->
+          <Border x:Name="BackupSettingsOverlay"
+                  Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsBackupSettingsModalOpen}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="640"
+                  Margin="16"
+                  AutomationProperties.Name="Encrypted Backup Destination Settings Modal">
+            <ScrollViewer MaxHeight="680" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="ENCRYPTED BACKUP DESTINATION · CNSA 2.0 INNVTKE1 + ML-DSA-87"
+                             FontSize="10.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource InnvtBrandVerifiedBrush}"
+                             VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
+                          Command="{Binding CancelBackupSettingsCommand}"
+                          AutomationProperties.Name="Close Backup Destination Settings" MinWidth="28" MinHeight="28" />
+                </Grid>
+
+                <fw:InnvtBackupPreferenceStep x:Name="SettingsBackupPreferenceStep"
+                                              DetectedLocations="{Binding DetectedBackupLocations}"
+                                              SelectedProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
+                                              CustomFolderPath="{Binding BackupCustomPath, Mode=TwoWay}"
+                                              SelectedCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
+                                              ShowBackButton="False"
+                                              ContinueButtonText="Save Backup Destination"
+                                              SetupLaterButtonText="Use This Device Only"
+                                              ContinueCommand="{Binding SaveBackupPreferenceCommand}"
+                                              SetupLaterCommand="{Binding ResetBackupToLocalCommand}" />
+
+                <TextBlock Text="{Binding BackupSettingsValidationError}"
+                           IsVisible="{Binding HasBackupValidationError}"
+                           FontSize="12" Foreground="{DynamicResource InnvtErrorBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <!-- Settings Re-Entry: Terms, Privacy & Strictly Non-Partisan Charter Modal -->
+          <Border x:Name="TermsCharterOverlay"
+                  Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsTermsModalOpen}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="640"
+                  Margin="16"
+                  AutomationProperties.Name="Terms Privacy and Strictly Non-Partisan Charter Modal">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="TERMS, PRIVACY &amp; STRICTLY NON-PARTISAN CHARTER"
+                             FontSize="10.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+                  <TextBlock Text="{Binding AcceptedTermsMetaText}" FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
+                        Command="{Binding CloseActiveOverlayCommand}"
+                        AutomationProperties.Name="Close Terms and Charter Dialog" MinWidth="28" MinHeight="28" VerticalAlignment="Top" />
+              </Grid>
+              <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+                <Border Classes="rashtreeya-card-compact">
+                  <TextBlock Text="{Binding OnboardingFullAgreementText}" FontSize="12.5" LineHeight="20" TextWrapping="Wrap" />
+                </Border>
+              </ScrollViewer>
+              <Button Classes="primary compact" Content="Done" HorizontalAlignment="Right"
+                      Command="{Binding CloseActiveOverlayCommand}" />
+            </StackPanel>
+          </Border>
         </Grid>
       </fw:InnvtSpatialShell.MainContent>
     </fw:InnvtSpatialShell>
+
+    <!-- Wave 33 Zero-Flash Persistent First-Run Onboarding Host (NEVER auto-dismisses!) -->
+    <Grid x:Name="OnboardingGateOverlay"
+          IsVisible="{Binding IsOnboardingGateActive}"
+          AutomationProperties.Name="Rashtreeya First-Run Onboarding Flow">
+      <fw:InnvtOnboardingFlowHost x:Name="OnboardingFlowHost"
+                                  CurrentStep="{Binding ActiveOnboardingStep, Mode=TwoWay}"
+                                  AppDisplayName="Rashtreeya"
+                                  Headline="{Binding OnboardingHeadline}"
+                                  Subtitle="{Binding OnboardingSubtitle}"
+                                  StoryItems="{Binding OnboardingStoryItems}"
+                                  TermsSummary="{Binding OnboardingTermsSummary}"
+                                  FullAgreementText="{Binding OnboardingFullAgreementText}"
+                                  DetectedLocations="{Binding DetectedBackupLocations}"
+                                  SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
+                                  BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
+                                  SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
+                                  QuickStartTitle="Choose Your Civic Language"
+                                  QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
+                                  FinishButtonText="Enter Rashtreeya"
+                                  IsSolid="{Binding IsSolidGlass}"
+                                  CompleteCommand="{Binding CompleteOnboardingCommand}">
+        <fw:InnvtOnboardingFlowHost.LogoContent>
+          <controls:RashtreeyaLogoSlot SlotSize="56" ShowBadgeContainer="True" />
+        </fw:InnvtOnboardingFlowHost.LogoContent>
+        <fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+          <StackPanel Spacing="10">
+            <ItemsControl ItemsSource="{Binding AvailableLanguages}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Classes="subtle compact" Padding="10,6"
+                          Click="OnOnboardingLanguageChipClicked" Tag="{Binding Code}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding NativeName}" FontSize="12.5" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Civic Language: {0} · Country Pack: India Union &amp; States v1'}"
+                       FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+          </StackPanel>
+        </fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+      </fw:InnvtOnboardingFlowHost>
+    </Grid>
+
+    <!-- Wave 33 Version-Gated "What's New" Overlay (shown once per version bump & re-openable from Settings) -->
+    <fw:InnvtWhatsNewDialog x:Name="WhatsNewOverlay"
+                            IsVisible="{Binding IsWhatsNewDialogOpen}"
+                            AppDisplayName="Rashtreeya"
+                            Release="{Binding ActiveWhatsNewRelease}"
+                            IsSolid="{Binding IsSolidGlass}"
+                            ContinueCommand="{Binding AcknowledgeWhatsNewCommand}"
+                            AutomationProperties.Name="What's New in Rashtreeya Overlay">
+      <fw:InnvtWhatsNewDialog.LogoContent>
+        <controls:RashtreeyaLogoSlot SlotSize="44" ShowBadgeContainer="True" />
+      </fw:InnvtWhatsNewDialog.LogoContent>
+    </fw:InnvtWhatsNewDialog>
   </Grid>
 </UserControl>

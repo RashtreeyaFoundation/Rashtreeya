@@ -4,8 +4,11 @@
 using Avalonia.Media;
 using Avalonia.Styling;
 using Innvt.Framework.Abstractions.Lifecycle;
+using Innvt.Framework.Abstractions.Onboarding;
+using Innvt.Framework.Avalonia.Controls;
 using Innvt.Framework.Core.Lifecycle;
 using Rashtreeya.Desktop;
+using Rashtreeya.UI.Controls;
 using Rashtreeya.UI.ViewModels;
 using Rashtreeya.UI.Views;
 using SkiaSharp;
@@ -207,5 +210,127 @@ public sealed class RashtreeyaSpatialShellTests
         Assert.Empty(report.TimedOutParticipants);
         Assert.Empty(report.FailedParticipants);
         Assert.True(report.Elapsed < TimeSpan.FromMilliseconds(200), $"Shutdown drain took {report.Elapsed.TotalMilliseconds:F1} ms (limit 200 ms).");
+    }
+
+    [Fact]
+    public void Wave33_ZeroFlash_ThreeState_Onboarding_WhatsNew_SettingsReEntry_And_OssAdapter_Render_Desktop_And_Mobile()
+    {
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave33-{Guid.NewGuid():N}");
+        var tempCustomBackupDir = Path.Combine(tempStateDir, "custom-backup-target");
+        Directory.CreateDirectory(tempStateDir);
+        Directory.CreateDirectory(tempCustomBackupDir);
+
+        try
+        {
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                // 1. State 1: FirstRun (Zero-Flash persistent onboarding — NEVER auto-dismisses!)
+                using (var firstRunVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0"))
+                {
+                    Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, firstRunVm.InitialStartupRoute);
+                    Assert.True(firstRunVm.IsOnboardingGateActive);
+                    Assert.False(firstRunVm.IsWorkspaceShellVisible);
+                    Assert.False(firstRunVm.IsWhatsNewDialogOpen);
+                    Assert.Equal(3, firstRunVm.OnboardingStoryItems.Count);
+                    Assert.Equal(6, firstRunVm.DetectedBackupLocations.Count);
+
+                    // Attempting to dismiss mandatory first-run via CloseActiveOverlay MUST leave gate active
+                    firstRunVm.CloseActiveOverlayCommand.Execute(null);
+                    Assert.True(firstRunVm.IsOnboardingGateActive);
+                    Assert.False(firstRunVm.IsWorkspaceShellVisible);
+
+                    var firstRunView = new MainShellView { DataContext = firstRunVm };
+                    using (var welcomeBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        firstRunView, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "08-desktop-wave33-onboarding-welcome-dark-2x.png")))
+                    {
+                        Assert.Equal(2560, welcomeBmp.Width);
+                        AssertNonBlankVisual(welcomeBmp, "Desktop Dark Wave 33 Onboarding Welcome");
+                    }
+
+                    // Advance to Step 2 (WhatsApp-style Backup Choice) & render Mobile 393x852 Retina 2x
+                    firstRunVm.ActiveOnboardingStep = InnvtOnboardingStep.Backup;
+                    firstRunVm.ShowSimulatedTrafficLights = false;
+                    using (var mobileBackupBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        firstRunView, 393, 852, ThemeVariant.Dark, Path.Combine(outDir, "09-mobile-wave33-onboarding-backup-dark-2x.png")))
+                    {
+                        Assert.Equal(786, mobileBackupBmp.Width);
+                        AssertNonBlankVisual(mobileBackupBmp, "Mobile 393x852 Dark Wave 33 Backup Choice");
+                    }
+
+                    // Complete onboarding cleanly -> enters workspace
+                    firstRunVm.CompleteOnboardingCommand.Execute(
+                        new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
+                    Assert.False(firstRunVm.IsOnboardingGateActive);
+                    Assert.True(firstRunVm.IsWorkspaceShellVisible);
+                    Assert.False(firstRunVm.IsWhatsNewDialogOpen);
+                }
+
+                // 2. State 2: Version bump 0.1.0 -> 0.2.0 shows What's New ONCE
+                using (var upgradeVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.2.0"))
+                {
+                    Assert.Equal(InnvtStartupRouteDecision.WhatsNewUpdate, upgradeVm.InitialStartupRoute);
+                    Assert.False(upgradeVm.IsOnboardingGateActive);
+                    Assert.True(upgradeVm.IsWorkspaceShellVisible);
+                    Assert.True(upgradeVm.IsWhatsNewDialogOpen);
+
+                    var upgradeView = new MainShellView { DataContext = upgradeVm };
+                    using (var whatsNewBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        upgradeView, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "10-desktop-wave33-whatsnew-dark-2x.png")))
+                    {
+                        Assert.Equal(2560, whatsNewBmp.Width);
+                        AssertNonBlankVisual(whatsNewBmp, "Desktop Dark Wave 33 What's New Overlay");
+                    }
+
+                    upgradeVm.AcknowledgeWhatsNewCommand.Execute(null);
+                    Assert.False(upgradeVm.IsWhatsNewDialogOpen);
+                }
+
+                // 3. State 3: Returning launch on 0.2.0 goes straight to WorkspaceReady (zero flash!) + Settings re-entry
+                using (var readyVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.2.0"))
+                {
+                    Assert.Equal(InnvtStartupRouteDecision.WorkspaceReady, readyVm.InitialStartupRoute);
+                    Assert.False(readyVm.IsOnboardingGateActive);
+                    Assert.False(readyVm.IsWhatsNewDialogOpen);
+                    Assert.True(readyVm.IsWorkspaceShellVisible);
+
+                    // Settings re-entry: What's New, Terms/Charter, Backup Destination, Replay Tour
+                    readyVm.OpenWhatsNewFromSettingsCommand.Execute(null);
+                    Assert.True(readyVm.IsWhatsNewDialogOpen);
+                    readyVm.CloseActiveOverlayCommand.Execute(null);
+                    Assert.False(readyVm.IsWhatsNewDialogOpen);
+
+                    readyVm.OpenTermsFromSettingsCommand.Execute(null);
+                    Assert.True(readyVm.IsTermsModalOpen);
+                    readyVm.CloseActiveOverlayCommand.Execute(null);
+                    Assert.False(readyVm.IsTermsModalOpen);
+
+                    readyVm.OpenBackupSettingsFromSettingsCommand.Execute(null);
+                    Assert.True(readyVm.IsBackupSettingsModalOpen);
+                    readyVm.SelectedBackupProvider = InnvtBackupProvider.CustomFolder;
+                    readyVm.BackupCustomPath = tempCustomBackupDir;
+                    readyVm.SelectedBackupCadence = InnvtBackupCadence.Weekly;
+                    readyVm.SaveBackupPreferenceCommand.Execute(null);
+                    Assert.False(readyVm.IsBackupSettingsModalOpen);
+                    Assert.Contains("Custom Folder", readyVm.ActiveBackupSummaryText, StringComparison.Ordinal);
+
+                    readyVm.ReplayOnboardingTourCommand.Execute(null);
+                    Assert.True(readyVm.IsOnboardingGateActive);
+                    Assert.True(readyVm.IsOnboardingReplayMode);
+                    readyVm.CloseActiveOverlayCommand.Execute(null);
+                    Assert.False(readyVm.IsOnboardingGateActive);
+                }
+
+                // 4. Apache-2.0 OpenSource fallback onboarding view constructs cleanly
+                var ossView = RashtreeyaOssOnboardingAdapter.CreateView();
+                Assert.NotNull(ossView);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempStateDir))
+                Directory.Delete(tempStateDir, recursive: true);
+        }
     }
 }

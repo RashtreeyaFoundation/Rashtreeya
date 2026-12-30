@@ -281,5 +281,16 @@ public sealed class ArchitectureGuardTests
 
         Assert.Contains("@jirankurian", File.ReadAllText(rootCodeowners), StringComparison.Ordinal);
         Assert.Contains("@jirankurian", File.ReadAllText(appCodeowners), StringComparison.Ordinal);
+
+        // Enforce 2026-12-30 SharedServices <-> Framework exclusive gateway rule & Wave 33 shared onboarding adoption
+        Assert.Contains("SharedServices", File.ReadAllText(agentsMd), StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Onboarding", "RashtreeyaOnboardingCoordinator.cs")));
+        Assert.True(File.Exists(Path.Combine(appRoot, "src", "Rashtreeya.UI", "Controls", "RashtreeyaOssOnboardingAdapter.cs")));
+        foreach (var cs in Directory.EnumerateFiles(Path.Combine(appRoot, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var srcText = File.ReadAllText(cs);
+            Assert.DoesNotContain("InnvtFoundation/SharedServices", srcText, StringComparison.Ordinal);
+            Assert.DoesNotContain("Innvt.SharedServices", srcText, StringComparison.Ordinal);
+        }
     }
 }

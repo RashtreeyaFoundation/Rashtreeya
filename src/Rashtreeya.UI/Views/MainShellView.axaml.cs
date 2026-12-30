@@ -58,10 +58,17 @@ public partial class MainShellView : UserControl
     }
 
     public InnvtSpatialShell Shell => SpatialShell;
+    public InnvtOnboardingFlowHost OnboardingHost => OnboardingFlowHost;
+    public InnvtWhatsNewDialog WhatsNewDialog => WhatsNewOverlay;
+    public InnvtBackupPreferenceStep SettingsBackupStep => SettingsBackupPreferenceStep;
 
     private void OnShellKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not RashtreeyaShellViewModel vm)
+            return;
+
+        // Mandatory first-run onboarding MUST NOT be bypassed by keyboard shortcuts or Escape.
+        if (vm.IsOnboardingGateActive && !vm.IsOnboardingReplayMode)
             return;
 
         if (e.Key == Key.Escape && vm.HasActiveOverlay)
@@ -124,6 +131,12 @@ public partial class MainShellView : UserControl
     {
         if (sender is Button { Tag: CivicQuickSearchItem item } && DataContext is RashtreeyaShellViewModel vm)
             vm.OpenSearchResult(item);
+    }
+
+    private void OnOnboardingLanguageChipClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string code } && DataContext is RashtreeyaShellViewModel vm)
+            vm.SelectLanguage(code);
     }
 
     private void AttachRashtreeyaBrandMark()
