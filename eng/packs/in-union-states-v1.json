@@ -1,0 +1,63 @@
+{
+  "schema": "rashtreeya.country-pack.v1",
+  "packId": "in-union-states-v1",
+  "countryCode": "IN",
+  "displayName": "India — Union & States",
+  "description": "Official India Civic Pack covering all 22 Eighth Schedule Indian languages + English, Seventh Schedule federalism, Parliamentary & State Assembly stages, and verified public-record repositories.",
+  "currencySymbol": "₹",
+  "largeNumberUnits": ["Lakh", "Crore"],
+  "languages": [
+    { "code": "en-IN", "englishName": "English", "nativeName": "English", "isRtl": false, "track": "global" },
+    { "code": "hi-IN", "englishName": "Hindi", "nativeName": "हिन्दी", "isRtl": false, "track": "indic" },
+    { "code": "ml-IN", "englishName": "Malayalam", "nativeName": "മലയാളം", "isRtl": false, "track": "indic" },
+    { "code": "ta-IN", "englishName": "Tamil", "nativeName": "தமிழ்", "isRtl": false, "track": "indic" },
+    { "code": "bn-IN", "englishName": "Bengali", "nativeName": "বাংলা", "isRtl": false, "track": "indic" },
+    { "code": "mr-IN", "englishName": "Marathi", "nativeName": "मराठी", "isRtl": false, "track": "indic" },
+    { "code": "te-IN", "englishName": "Telugu", "nativeName": "తెలుగు", "isRtl": false, "track": "indic" },
+    { "code": "gu-IN", "englishName": "Gujarati", "nativeName": "ગુજરાતી", "isRtl": false, "track": "indic" },
+    { "code": "kn-IN", "englishName": "Kannada", "nativeName": "ಕನ್ನಡ", "isRtl": false, "track": "indic" },
+    { "code": "ur-IN", "englishName": "Urdu", "nativeName": "اردو", "isRtl": true, "track": "indic" },
+    { "code": "as-IN", "englishName": "Assamese", "nativeName": "অসমীয়া", "isRtl": false, "track": "indic" },
+    { "code": "pa-IN", "englishName": "Punjabi", "nativeName": "ਪੰਜਾਬੀ", "isRtl": false, "track": "indic" },
+    { "code": "or-IN", "englishName": "Odia", "nativeName": "ଓଡ଼ିଆ", "isRtl": false, "track": "indic" },
+    { "code": "sa-IN", "englishName": "Sanskrit", "nativeName": "संस्कृतम्", "isRtl": false, "track": "indic" },
+    { "code": "ne-IN", "englishName": "Nepali", "nativeName": "नेपाली", "isRtl": false, "track": "indic" },
+    { "code": "kok-IN", "englishName": "Konkani", "nativeName": "कोंकणी", "isRtl": false, "track": "indic" },
+    { "code": "mai-IN", "englishName": "Maithili", "nativeName": "मैथिली", "isRtl": false, "track": "indic" },
+    { "code": "doi-IN", "englishName": "Dogri", "nativeName": "डोगरी", "isRtl": false, "track": "indic" },
+    { "code": "brx-IN", "englishName": "Bodo", "nativeName": "बड़ो", "isRtl": false, "track": "indic" },
+    { "code": "sd-IN", "englishName": "Sindhi", "nativeName": "سنڌي / सिन्धी", "isRtl": true, "track": "indic" },
+    { "code": "ks-IN", "englishName": "Kashmiri", "nativeName": "کٲشُر", "isRtl": true, "track": "indic" },
+    { "code": "mni-IN", "englishName": "Manipuri", "nativeName": "মৈতৈলোন্", "isRtl": false, "track": "indic" },
+    { "code": "sat-IN", "englishName": "Santali", "nativeName": "ᱥᱟᱱᱛᱟᱲᱤ", "isRtl": false, "track": "indic" }
+  ],
+  "jurisdictionLabels": [
+    "Union List (Schedule VII, List I)",
+    "State List (Schedule VII, List II)",
+    "Concurrent List (Schedule VII, List III)",
+    "Panchayats & Municipalities (Schedules XI–XII)"
+  ],
+  "legislativeStages": [
+    "Draft / Pre-Legislative Consultation",
+    "Introduced in Lok Sabha / Rajya Sabha / State Assembly",
+    "Standing or Joint Parliamentary Committee",
+    "Passed Both Houses",
+    "Presidential / Governor Assent",
+    "Gazette Notification & Delegated Rules"
+  ],
+  "impactSectors": [
+    { "id": "households", "label": "Citizens & Households" },
+    { "id": "farmers_rural", "label": "Farmers & Rural Economy" },
+    { "id": "msme_workers", "label": "MSMEs, Trade & Workers" },
+    { "id": "federalism", "label": "States & Federalism" },
+    { "id": "fiscal", "label": "Fiscal & Budgetary Impact" },
+    { "id": "constitutional", "label": "Legal & Constitutional Rights" }
+  ],
+  "primarySourceAllowlist": {
+    "tier1Statutory": ["egazette.gov.in", "sansad.in", "loksabha.nic.in", "rajyasabha.nic.in", "indiacode.nic.in"],
+    "tier1Fiscal": ["indiabudget.gov.in", "rbi.org.in", "mospi.gov.in", "cag.gov.in", "eci.gov.in", "data.gov.in"],
+    "tier1Judicial": ["sci.gov.in", "ecourts.gov.in"],
+    "tier1Executive": ["pib.gov.in"],
+    "tier2NonPartisanResearch": ["prsindia.org", "lawcommissionofindia.nic.in"]
+  }
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rashtreeya
+GenericName=Non-Partisan Civic & Political Literacy Companion
+Comment=Read the record. See every side. Decide for yourself. Offline-first across 22 Indian languages + English.
+Exec=rashtreeya %u
+Icon=${SNAP}/meta/gui/rashtreeya.png
+Terminal=false
+Categories=Education;Office;Utility;
+MimeType=x-scheme-handler/rashtreeya;
+StartupWMClass=Rashtreeya
+X-GNOME-UsesNotifications=false

@@ -1,0 +1,44 @@
+{
+  "schema": "rashtreeya.country-pack.v1",
+  "packId": "global-parliamentary-template-v1",
+  "countryCode": "GLOBAL",
+  "displayName": "Global Parliamentary Template",
+  "description": "Pluggable international civic pack template for parliamentary, federal, and municipal governance worldwide (EU, UK, US, ASEAN, Commonwealth, and local jurisdictions).",
+  "currencySymbol": "$",
+  "largeNumberUnits": ["Million", "Billion"],
+  "languages": [
+    { "code": "en", "englishName": "English", "nativeName": "English", "isRtl": false, "track": "global" },
+    { "code": "es", "englishName": "Spanish", "nativeName": "Español", "isRtl": false, "track": "global" },
+    { "code": "fr", "englishName": "French", "nativeName": "Français", "isRtl": false, "track": "global" },
+    { "code": "ar", "englishName": "Arabic", "nativeName": "العربية", "isRtl": true, "track": "global" }
+  ],
+  "jurisdictionLabels": [
+    "National / Federal Statute",
+    "Regional / Provincial / State Authority",
+    "Shared / Concurrent Competence",
+    "Municipal & Local Governance"
+  ],
+  "legislativeStages": [
+    "Public Consultation / White Paper",
+    "First Reading & Committee Inquiry",
+    "Legislative Floor Debate & Amendments",
+    "Upper Chamber / Conference Review",
+    "Executive Enactment",
+    "Regulatory Rulemaking & Implementation"
+  ],
+  "impactSectors": [
+    { "id": "households", "label": "Citizens & Households" },
+    { "id": "rural_climate", "label": "Rural, Energy & Environment" },
+    { "id": "smb_labor", "label": "Small Business & Workers" },
+    { "id": "regional", "label": "Regional & Local Governments" },
+    { "id": "fiscal", "label": "Public Finance & Debt" },
+    { "id": "rights", "label": "Civil Liberties & Rule of Law" }
+  ],
+  "primarySourceAllowlist": {
+    "tier1Statutory": ["legislation.gov.uk", "eur-lex.europa.eu", "congress.gov"],
+    "tier1Fiscal": ["imf.org", "worldbank.org", "oecd.org"],
+    "tier1Judicial": ["supremecourt.uk", "curia.europa.eu"],
+    "tier1Executive": ["un.org"],
+    "tier2NonPartisanResearch": ["ipu.org"]
+  }
+}

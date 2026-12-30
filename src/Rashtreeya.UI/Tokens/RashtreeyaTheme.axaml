@@ -1,0 +1,71 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors.
+     Complements Innvt.Framework.Design/Themes/RashtreeyaBrandTokens.axaml with
+     Indian Tricolour Civic Glassmorphism spatial backdrop & card elevation surfaces. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="InnvtAccentColor">#FF9933</Color>
+      <Color x:Key="InnvtOnAccentColor">#140B02</Color>
+      <SolidColorBrush x:Key="RashtreeyaCardFillBrush" Color="#12FFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaCardElevatedBrush" Color="#1BFFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaCardStrokeBrush" Color="#20FFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaSubtleChipBrush" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaWarningBrush" Color="#FBBF24" />
+      <SolidColorBrush x:Key="RashtreeyaWarningSoftBrush" Color="#22FBBF24" />
+      <SolidColorBrush x:Key="RashtreeyaWarningBorderBrush" Color="#52FBBF24" />
+      <SolidColorBrush x:Key="RashtreeyaPopoverGlassBrush" Color="#F80F1523" />
+      <SolidColorBrush x:Key="RashtreeyaModalScrimBrush" Color="#B0050811" />
+      <SolidColorBrush x:Key="RashtreeyaHairlineWhiteBrush" Color="#88F8FAFC" />
+      <LinearGradientBrush x:Key="RashtreeyaBackdropGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#080B14" />
+        <GradientStop Offset="0.5" Color="#0B1020" />
+        <GradientStop Offset="1.0" Color="#080D14" />
+      </LinearGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbSaffron" Center="14%,12%" GradientOrigin="14%,12%" RadiusX="42%" RadiusY="42%">
+        <GradientStop Offset="0.0" Color="#24FF9933" />
+        <GradientStop Offset="1.0" Color="#00FF9933" />
+      </RadialGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbNavy" Center="52%,8%" GradientOrigin="52%,8%" RadiusX="40%" RadiusY="40%">
+        <GradientStop Offset="0.0" Color="#224F74D6" />
+        <GradientStop Offset="1.0" Color="#004F74D6" />
+      </RadialGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbGreen" Center="86%,84%" GradientOrigin="86%,84%" RadiusX="42%" RadiusY="42%">
+        <GradientStop Offset="0.0" Color="#1F22A855" />
+        <GradientStop Offset="1.0" Color="#0022A855" />
+      </RadialGradientBrush>
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="InnvtAccentColor">#C85A00</Color>
+      <Color x:Key="InnvtOnAccentColor">#FFFFFF</Color>
+      <SolidColorBrush x:Key="RashtreeyaCardFillBrush" Color="#CCFFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaCardElevatedBrush" Color="#EBFFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaCardStrokeBrush" Color="#1C0F172A" />
+      <SolidColorBrush x:Key="RashtreeyaSubtleChipBrush" Color="#100F172A" />
+      <SolidColorBrush x:Key="RashtreeyaWarningBrush" Color="#B45309" />
+      <SolidColorBrush x:Key="RashtreeyaWarningSoftBrush" Color="#1AB45309" />
+      <SolidColorBrush x:Key="RashtreeyaWarningBorderBrush" Color="#45B45309" />
+      <SolidColorBrush x:Key="RashtreeyaPopoverGlassBrush" Color="#FCFFFFFF" />
+      <SolidColorBrush x:Key="RashtreeyaModalScrimBrush" Color="#660F172A" />
+      <SolidColorBrush x:Key="RashtreeyaHairlineWhiteBrush" Color="#FFE2E8F0" />
+      <LinearGradientBrush x:Key="RashtreeyaBackdropGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Offset="0.0" Color="#F2F5FA" />
+        <GradientStop Offset="0.5" Color="#F8FAFC" />
+        <GradientStop Offset="1.0" Color="#EFF4F0" />
+      </LinearGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbSaffron" Center="14%,12%" GradientOrigin="14%,12%" RadiusX="42%" RadiusY="42%">
+        <GradientStop Offset="0.0" Color="#1DC85A00" />
+        <GradientStop Offset="1.0" Color="#00C85A00" />
+      </RadialGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbNavy" Center="52%,8%" GradientOrigin="52%,8%" RadiusX="40%" RadiusY="40%">
+        <GradientStop Offset="0.0" Color="#18132B75" />
+        <GradientStop Offset="1.0" Color="#00132B75" />
+      </RadialGradientBrush>
+      <RadialGradientBrush x:Key="RashtreeyaOrbGreen" Center="86%,84%" GradientOrigin="86%,84%" RadiusX="42%" RadiusY="42%">
+        <GradientStop Offset="0.0" Color="#1A138808" />
+        <GradientStop Offset="1.0" Color="#00138808" />
+      </RadialGradientBrush>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

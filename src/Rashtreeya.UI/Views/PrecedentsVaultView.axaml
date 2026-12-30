@@ -1,0 +1,80 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rashtreeya.UI.Views.PrecedentsVaultView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12" Margin="2,2,2,16">
+      <!-- D05 Historical Precedent Header -->
+      <Border Classes="rashtreeya-card">
+        <StackPanel Spacing="6">
+          <TextBlock Text="HISTORICAL PRECEDENT &amp; PUBLIC RECORD LEDGER · P0.04.3"
+                     FontSize="10.5" FontWeight="SemiBold"
+                     Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+          <TextBlock Text="{Binding ActiveTimeline.TopicTitle}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- Dated Milestones -->
+      <Border Classes="rashtreeya-card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Chronological Primary Record Milestones [T]" FontSize="14.5" FontWeight="SemiBold" />
+          <ItemsControl ItemsSource="{Binding ActiveTimeline.Milestones}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="rashtreeya-card-compact" Margin="0,0,0,8">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <Border Classes="rashtreeya-chip-saffron">
+                        <TextBlock Text="{Binding DateIso}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding PrimarySourceCitation}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="{Binding Summary}" FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Compare Two Dates Primary Diff -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Border Grid.Column="0" Classes="rashtreeya-card-navy">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding ActiveMilestoneDiff.EarlierMilestone.Title, StringFormat='COMPARE A · {0}'}"
+                       FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ActiveMilestoneDiff.EarlierMilestone.PrimarySourceCitation}" FontSize="11" Opacity="0.72" />
+            <ItemsControl ItemsSource="{Binding ActiveMilestoneDiff.RemovedOrNarrowedProvisions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding StringFormat='•  {0}'}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="rashtreeya-card">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding ActiveMilestoneDiff.LaterMilestone.Title, StringFormat='COMPARE B · {0}'}"
+                       FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandAccentTextBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ActiveMilestoneDiff.LaterMilestone.PrimarySourceCitation}" FontSize="11" Opacity="0.72" />
+            <ItemsControl ItemsSource="{Binding ActiveMilestoneDiff.AddedOrExpandedProvisions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding StringFormat='•  {0}'}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

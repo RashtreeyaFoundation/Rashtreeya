@@ -1,0 +1,132 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rashtreeya.UI.Views.CivicBriefView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="14" Margin="2,2,2,16">
+      <!-- D01/D02 Civic Hero Card with subtle 2px Tricolour hairline -->
+      <Border Classes="rashtreeya-card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,*,*" Height="2">
+            <Border Grid.Column="0" Background="{DynamicResource InnvtAccentBrush}" Opacity="0.82" />
+            <Border Grid.Column="1" Background="{DynamicResource RashtreeyaHairlineWhiteBrush}" />
+            <Border Grid.Column="2" Background="{DynamicResource InnvtBrandVerifiedBrush}" Opacity="0.82" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="NON-PARTISAN CIVIC WORKSPACE · OFFLINE-FIRST"
+                         FontSize="10.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+              <TextBlock Text="Read the record. See every side. Decide for yourself."
+                         FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="Drop any Parliamentary Bill, Gazette, Budget PDF, or political speech quote for plain-language breakdown across 22 Scheduled Indian languages + English."
+                         FontSize="13" Opacity="0.82" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                        IsVisible="{Binding !IsCompactViewport}">
+              <Border Classes="rashtreeya-chip-saffron" VerticalAlignment="Center" Padding="10,6">
+                <TextBlock Text="{Binding ActiveLanguageDisplay}" FontSize="11" FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+              </Border>
+              <Button Classes="subtle compact" Content="22 Languages" Command="{Binding OpenWelcomeCommand}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Two-Pane Stage: Recent Verified Briefs + MemKernel U > T > A Trust Isolation -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+        <Border Grid.Column="0" Classes="rashtreeya-card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="Recent Verified Civic Briefs (Local Vault)" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <Border Grid.Column="1" Classes="rashtreeya-chip-verified" VerticalAlignment="Top">
+                <TextBlock Text="{Binding OfflineBadgeText}" FontSize="10" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+              </Border>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding RecentBriefs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Classes="subtle"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch"
+                          Padding="0"
+                          Margin="0,0,0,8"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          Click="OnBriefCardClicked"
+                          Tag="{Binding Id}"
+                          AutomationProperties.Name="{Binding Title}">
+                    <Border Classes="rashtreeya-card-compact">
+                      <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <Border Grid.Column="0" Classes="rashtreeya-chip-saffron">
+                            <TextBlock Text="{Binding KindBadge}" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+                          </Border>
+                          <TextBlock Grid.Column="1" Text="{Binding SourceCitation}" FontSize="11" Opacity="0.7"
+                                     HorizontalAlignment="Right" VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding MetaLine}" FontSize="12" Opacity="0.78" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Width="344" Classes="rashtreeya-card" IsVisible="{Binding !IsCompactViewport}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="MemKernel U &gt; T &gt; A Trust Isolation" FontSize="15" FontWeight="SemiBold" />
+            <TextBlock Text="Verified primary official statutes [T] are isolated at the memory-kernel layer so political commentary or viral forwards [A] can never rewrite verified facts."
+                       FontSize="12.5" Opacity="0.80" TextWrapping="Wrap" />
+
+            <Border Classes="rashtreeya-card-compact">
+              <StackPanel Spacing="3">
+                <TextBlock Text="[U] USER RULE" FontSize="10" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+                <TextBlock Text="Editorial Neutrality &amp; 22-Language Lock" FontSize="12.5" FontWeight="SemiBold" />
+                <TextBlock Text="Zero party endorsements · Zero bias scores" FontSize="11.5" Opacity="0.75" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="rashtreeya-card-navy">
+              <StackPanel Spacing="3">
+                <TextBlock Text="[T] PRIMARY SOURCE" FontSize="10" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+                <TextBlock Text="Verified Official Primary Records" FontSize="12.5" FontWeight="SemiBold" />
+                <TextBlock Text="Statutory Clauses · Budget Tables · SHA-256" FontSize="11.5" Opacity="0.78" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="rashtreeya-card-compact">
+              <StackPanel Spacing="3">
+                <TextBlock Text="[A] COMMENTARY" FontSize="10" FontWeight="SemiBold" Opacity="0.75" />
+                <TextBlock Text="Quarantined Speeches &amp; Commentary" FontSize="12.5" FontWeight="SemiBold" />
+                <TextBlock Text="Isolated eviction · Cannot mutate [T]" FontSize="11.5" Opacity="0.75" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="rashtreeya-chip-saffron" Padding="12,10" CornerRadius="10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding ActiveAudioBriefing.Title, StringFormat='Spoken Brief · {0}'}"
+                           FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ActiveAudioBriefing.EngineLabel}" FontSize="11"
+                           Foreground="{DynamicResource InnvtBrandAccentTextBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

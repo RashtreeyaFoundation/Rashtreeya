@@ -1,0 +1,66 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Enforces transitive CVE pinning across all projects (CVE-2026-63569 & CVE-2026-128145) -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <_RashtreeyaFrameworkRoot Condition="'$(InnvtFrameworkRoot)' != ''">$(InnvtFrameworkRoot)</_RashtreeyaFrameworkRoot>
+    <_RashtreeyaFrameworkRoot Condition="'$(_RashtreeyaFrameworkRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../Framework'))</_RashtreeyaFrameworkRoot>
+    <_RashtreeyaUseLocalFrameworkPackages Condition="'$(InnvtFrameworkMode)' == 'LocalSource' And Exists('$(_RashtreeyaFrameworkRoot)/eng/Packages.props')">true</_RashtreeyaUseLocalFrameworkPackages>
+  </PropertyGroup>
+
+  <Import Project="$(_RashtreeyaFrameworkRoot)/eng/Packages.props"
+          Condition="'$(_RashtreeyaUseLocalFrameworkPackages)' == 'true'" />
+
+  <!-- Public OSS / OfficialPackage standalone central version catalog (zero sibling Framework dependency) -->
+  <ItemGroup Condition="'$(_RashtreeyaUseLocalFrameworkPackages)' != 'true'">
+    <PackageVersion Include="Innvt.Framework.Contracts" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Contracts.Crypto" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Contracts.Avalonia" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Abstractions" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Core" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.AI.Abstractions" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.AI.Ava" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Design" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Avalonia" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="Innvt.Framework.Avalonia.Desktop" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="Avalonia" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.HarfBuzz" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Android" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.iOS" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.4" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.1.4" />
+    <PackageVersion Include="SkiaSharp" Version="[4.153.1]" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Android" Version="[4.153.1]" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.iOS" Version="[4.153.1]" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="[4.153.1]" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="[4.153.1]" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="[4.153.1]" />
+    <PackageVersion Include="HarfBuzzSharp" Version="[14.2.1.301]" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Android" Version="[14.2.1.301]" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.iOS" Version="[14.2.1.301]" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="[14.2.1.301]" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Win32" Version="[14.2.1.301]" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.macOS" Version="[14.2.1.301]" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageVersion Include="SQLitePCLRaw.core" Version="[3.0.6-innvt.owned2]" />
+    <PackageVersion Include="SQLitePCLRaw.provider.dynamic_cdecl" Version="3.0.5" />
+    <PackageVersion Include="SQLitePCLRaw.provider.internal" Version="3.0.5" />
+    <PackageVersion Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <!-- Explicit CVE Remediation Floor (always verified in both LocalSource and standalone modes):
+       CVE-2026-63569 (BouncyCastle.Cryptography >= 2.7.0) and CVE-2026-128145 (Microsoft.Bcl.Cryptography >= 10.0.16). -->
+  <ItemGroup Condition="'$(_RashtreeyaUseLocalFrameworkPackages)' == 'true'">
+    <PackageVersion Update="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageVersion Update="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+</Project>

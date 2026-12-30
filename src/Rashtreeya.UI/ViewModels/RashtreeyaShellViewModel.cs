@@ -1,0 +1,612 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Rashtreeya / Innvt contributors.
+
+using System.Collections.ObjectModel;
+using Avalonia.Collections;
+using Avalonia.Media;
+using Avalonia.Styling;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Innvt.Framework.Abstractions.Lifecycle;
+using Innvt.Framework.Avalonia.Controls;
+using Rashtreeya.Core.Domain;
+using Rashtreeya.Core.Services;
+using Rashtreeya.Infrastructure.Memory;
+
+namespace Rashtreeya.UI.ViewModels;
+
+public sealed record CivicQuickSearchItem(
+    string Kind,
+    string IdOrSlug,
+    string Title,
+    string Subtitle,
+    string BadgeText);
+
+public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdownParticipant, IDisposable
+{
+    private readonly CountryCivicPackRegistry _packRegistry = new();
+    private readonly CivicConceptCodexRegistry _conceptCodex = new();
+    private readonly CivicAnalysisEngine _analysisEngine;
+    private readonly OptInPrimarySourceGroundingService _groundingService;
+    private readonly CivicMemKernelService _memKernel;
+    private int _disposed;
+
+    [ObservableProperty] private string _activeNavId = "brief";
+    [ObservableProperty] private string _activeSectionTitle = "Civic Brief";
+    [ObservableProperty] private ThemeVariant _activeTheme = ThemeVariant.Dark;
+    [ObservableProperty] private bool _isSolidGlass;
+    [ObservableProperty] private bool _showSimulatedTrafficLights = true;
+    [ObservableProperty] private bool _isCompactViewport;
+    [ObservableProperty] private bool _isTabletSplitViewport;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay))]
+    private bool _isAskAvaOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
+    private bool _isGroundingSheetOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
+    private bool _isConceptCodexOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
+    private bool _isQuickSearchOpen;
+    [ObservableProperty] private bool _isWelcomeVisible;
+    [ObservableProperty] private bool _isSettingsActive;
+
+    [ObservableProperty] private string _activeConceptSlug = string.Empty;
+    [ObservableProperty] private string _activeConceptTitle = string.Empty;
+    [ObservableProperty] private string _activeConceptAnchor = string.Empty;
+    [ObservableProperty] private string _activeConceptSummary = string.Empty;
+    [ObservableProperty] private string _activeConceptPrimarySources = string.Empty;
+    [ObservableProperty] private string _activeConceptReferrerBanner = "Read-Only Constitutional Reference · Innvt.CivicConcepts.v1";
+    [ObservableProperty] private string _activeConceptRelatedSection = "policy";
+    [ObservableProperty] private string _deepLinkStatusMessage = string.Empty;
+
+    [ObservableProperty] private string _quickSearchQuery = string.Empty;
+
+    [ObservableProperty] private string _activeCountryPackId = CountryCivicPackRegistry.IndiaPackId;
+    [ObservableProperty] private string _activeLanguageCode = "en-IN";
+    [ObservableProperty] private string _activeLanguageDisplay = "EN · हिन्दी (+21)";
+    [ObservableProperty] private FlowDirection _activeFlowDirection = FlowDirection.LeftToRight;
+
+    [ObservableProperty] private bool _isAirGappedOfflineLock = true;
+    [ObservableProperty] private bool _isOptInPrimarySourceEnabled;
+    [ObservableProperty] private bool _useDyslexiaReadingRuler;
+    [ObservableProperty] private bool _useHyperlegibleFont;
+
+    [ObservableProperty] private string _askAvaPrompt = string.Empty;
+    [ObservableProperty] private string _askAvaResponse =
+        "Ask any civic question locally offline. Verified official records [T] stay strictly isolated from political commentary [A] via MemKernel U > T > A.";
+
+    [ObservableProperty] private string _groundingQueryInput =
+        "Union Budget FY 2026-27 Capital Expenditure MGNREGA Demand for Grants";
+    [ObservableProperty] private string _groundingSanitizedPreview =
+        "Union Budget FY 2026-27 Capital Expenditure MGNREGA Demand for Grants";
+    [ObservableProperty] private string _groundingStatusMessage =
+        "Default OFF · Air-Gap Offline Lock active. Enable Opt-In Primary-Source Research to verify against allowlisted official portals.";
+
+    [ObservableProperty] private string _customStatementInput = string.Empty;
+    [ObservableProperty] private PolicyDeconstructionV1 _activePolicy;
+    [ObservableProperty] private CivicStatementAnalysisV1 _activeStatement;
+    [ObservableProperty] private CivicTimelineV1 _activeTimeline;
+    [ObservableProperty] private MilestoneDiffComparison _activeMilestoneDiff;
+    [ObservableProperty] private CivicAudioBriefingScript _activeAudioBriefing;
+    [ObservableProperty] private string _memKernelSummaryText =
+        "MemKernel 5-Zone OS-MMU · U > T > A Strict Isolation Active";
+
+    public AvaloniaList<SpatialNavItem> PrimaryNavItems { get; } = [];
+    public AvaloniaList<SpatialCollectionItem> CollectionItems { get; } = [];
+    public ObservableCollection<CivicLanguageDescriptor> AvailableLanguages { get; } = [];
+    public ObservableCollection<CountryCivicPack> AvailableCountryPacks { get; } = [];
+    public ObservableCollection<CivicBriefSummary> RecentBriefs { get; } = [];
+    public ObservableCollection<CivicQuickSearchItem> QuickSearchResults { get; } = [];
+
+    public CivicMemKernelService MemKernel => _memKernel;
+    public CivicConceptCodexRegistry ConceptCodex => _conceptCodex;
+    string IAsyncShutdownParticipant.Name => nameof(RashtreeyaShellViewModel);
+
+    public RashtreeyaShellViewModel()
+    {
+        _analysisEngine = new CivicAnalysisEngine(_packRegistry);
+        _groundingService = new OptInPrimarySourceGroundingService(_packRegistry);
+        _memKernel = CivicMemKernelService.CreateDefault();
+        _memKernelSummaryText = _memKernel.IsNativeBackendActive
+            ? "MemKernel Native Rust 5-Zone OS-MMU · U > T > A Strict Isolation Active"
+            : "MemKernel 5-Zone OS-MMU · U > T > A Strict Isolation Active";
+
+        _ = _memKernel.SeedCivicConstitutionRulesAsync(_activeLanguageCode, _activeCountryPackId);
+        var budgetSpan = CivicSampleCorpus.CreateSampleBudgetPrimarySpan();
+        _ = _memKernel.RecordVerifiedPrimaryFactAsync("budget.fy27.capex_mgnrega", budgetSpan.VerbatimText, budgetSpan.SourceAttribution);
+
+        _activePolicy = _analysisEngine.DeconstructPolicyOffline(
+            documentId: "finance-bill-2026",
+            title: "Finance & Agricultural Markets Amendment Bill, 2026",
+            rawPrimaryText: CivicSampleCorpus.SampleFinanceBillRawText,
+            sourceAttribution: "egazette.gov.in · Bill No. 42 of 2026",
+            countryPackId: _activeCountryPackId,
+            languageCode: _activeLanguageCode);
+
+        _activeStatement = _analysisEngine.AnalyzeStatementOffline(
+            analysisId: "lok-sabha-capex-2026",
+            verbatimQuote: CivicSampleCorpus.SampleLokSabhaQuote,
+            speaker: "Parliamentary Budget Debate",
+            speakerRole: "Lok Sabha Floor Reply",
+            dateIso: "2026-02-12",
+            forumOrOrigin: "Lok Sabha Transcript · sansad.in p. 41",
+            quoteProvenanceRing: CivicTrustRing.CommentaryOrDraft,
+            localVerifiedRecords: [budgetSpan],
+            countryPackId: _activeCountryPackId,
+            languageCode: _activeLanguageCode);
+
+        _activeTimeline = CivicSampleCorpus.CreateSampleDpdpPrecedentTimeline();
+        _activeMilestoneDiff = _analysisEngine.CompareTimelineMilestones(
+            _activeTimeline.Milestones[2],
+            _activeTimeline.Milestones[3]);
+
+        _activeAudioBriefing = _analysisEngine.BuildOfflineAudioScript(
+            _activePolicy.DocumentId,
+            _activePolicy.Title,
+            "hi-IN",
+            _activePolicy.CitizenKeyTakeaways);
+
+        InitializeNavigation();
+        LoadPacksAndLanguages();
+        LoadSampleBriefs();
+        RefreshQuickSearch();
+    }
+
+    public bool IsCivicBriefVisible => !IsWelcomeVisible && ActiveNavId == "brief";
+    public bool IsPolicyVisible => !IsWelcomeVisible && ActiveNavId == "policy";
+    public bool IsStatementLensVisible => !IsWelcomeVisible && ActiveNavId == "lens";
+    public bool IsPrecedentsVisible => !IsWelcomeVisible && ActiveNavId == "precedents";
+    public bool IsVaultOrSettingsVisible => !IsWelcomeVisible && (ActiveNavId == "vault" || ActiveNavId == "settings");
+
+    public string ThemeToggleLabel => ActiveTheme == ThemeVariant.Dark ? "Light" : "Dark";
+    public string OfflineBadgeText => IsAirGappedOfflineLock ? "100% OFFLINE · AIR-GAP" : "OFFLINE DEFAULT · OPT-IN READY";
+    public bool HasActiveOverlay => IsAskAvaOpen || IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen;
+    public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen;
+
+    partial void OnQuickSearchQueryChanged(string value) => RefreshQuickSearch();
+
+    partial void OnIsAirGappedOfflineLockChanged(bool value)
+    {
+        if (value)
+            IsOptInPrimarySourceEnabled = false;
+        OnPropertyChanged(nameof(OfflineBadgeText));
+    }
+
+    public void SelectSection(string sectionId)
+    {
+        if (string.IsNullOrWhiteSpace(sectionId))
+            return;
+
+        IsWelcomeVisible = string.Equals(sectionId, "welcome", StringComparison.OrdinalIgnoreCase);
+        IsSettingsActive = string.Equals(sectionId, "settings", StringComparison.OrdinalIgnoreCase);
+
+        if (!IsWelcomeVisible)
+            ActiveNavId = sectionId.ToLowerInvariant();
+
+        ActiveSectionTitle = sectionId.ToLowerInvariant() switch
+        {
+            "brief" => "Civic Brief",
+            "policy" => "Bill & Policy",
+            "lens" => "Statement Lens",
+            "precedents" => "Precedents",
+            "vault" => "Civic Vault",
+            "settings" => "Settings & Languages",
+            "welcome" => "Welcome · 22 Languages",
+            _ => "Civic Brief",
+        };
+
+        foreach (var item in PrimaryNavItems)
+            item.IsActive = string.Equals(item.Id, ActiveNavId, StringComparison.OrdinalIgnoreCase);
+
+        RaiseVisibilityChanged();
+    }
+
+    public void SelectLanguage(string languageCode)
+    {
+        var pack = _packRegistry.GetPack(ActiveCountryPackId);
+        var desc = pack.Languages.FirstOrDefault(l => string.Equals(l.Code, languageCode, StringComparison.OrdinalIgnoreCase))
+            ?? pack.Languages[0];
+
+        ActiveLanguageCode = desc.Code;
+        ActiveLanguageDisplay = $"{desc.NativeName} · {desc.Code}";
+        ActiveFlowDirection = desc.IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        ActiveAudioBriefing = _analysisEngine.BuildOfflineAudioScript(
+            ActivePolicy.DocumentId,
+            ActivePolicy.Title,
+            desc.Code,
+            ActivePolicy.CitizenKeyTakeaways);
+
+        if (IsConceptCodexOpen && _conceptCodex.TryGetBySlug(ActiveConceptSlug, out var activeConcept) && activeConcept is not null)
+        {
+            ActiveConceptTitle = activeConcept.GetLocalizedTitle(desc.Code);
+            ActiveConceptSummary = activeConcept.GetLocalizedSummary(desc.Code);
+        }
+    }
+
+    public void SelectCountryPack(string packId)
+    {
+        var pack = _packRegistry.GetPack(packId);
+        ActiveCountryPackId = pack.PackId;
+        AvailableLanguages.Clear();
+        foreach (var lang in pack.Languages)
+            AvailableLanguages.Add(lang);
+        SelectLanguage(pack.Languages[0].Code);
+    }
+
+    [RelayCommand]
+    private void ToggleTheme()
+    {
+        ActiveTheme = ActiveTheme == ThemeVariant.Dark ? ThemeVariant.Light : ThemeVariant.Dark;
+        OnPropertyChanged(nameof(ThemeToggleLabel));
+    }
+
+    /// <summary>
+    /// Strictly read-only receiver for <c>rashtreeya://concept/&lt;slug&gt;</c> deep-links
+    /// (<c>Innvt.CivicConcepts.v1</c>). Enforces one-way epistemic firewall: zero writes to
+    /// SQLCipher vault or MemKernel (<c>[U]</c>/<c>[T]</c>/<c>[A]</c>).
+    /// </summary>
+    public bool OpenCivicConceptDeepLink(string rawUri)
+    {
+        if (!RashtreeyaDeepLinkRouter.TryResolve(rawUri, _conceptCodex, out var resolution, out var refusal) ||
+            resolution is null)
+        {
+            DeepLinkStatusMessage = refusal ?? "epistemic_firewall_blocked: Deep-link rejected.";
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolution.Request.NormalizedLanguageCode))
+            SelectLanguage(resolution.Request.NormalizedLanguageCode);
+
+        PresentConceptReference(
+            resolution.Concept,
+            resolution.Request.ReferrerTag is { Length: > 0 } referrer
+                ? $"One-Way Read-Only Bridge ({referrer} → Rashtreeya) · {resolution.Request.Schema} · Zero Vault Write"
+                : $"Read-Only Constitutional Reference · {resolution.Request.Schema} · Zero Vault Write");
+
+        DeepLinkStatusMessage = $"Opened read-only concept '{resolution.Concept.Slug}' ({ActiveLanguageCode}).";
+        return true;
+    }
+
+    public bool OpenConceptBySlug(string slug)
+    {
+        if (!_conceptCodex.TryGetBySlug(slug, out var concept) || concept is null)
+            return false;
+
+        PresentConceptReference(
+            concept,
+            $"Read-Only Constitutional Reference · {CivicConceptCodexRegistry.CanonicalSchema} · Offline Codex");
+        return true;
+    }
+
+    private void PresentConceptReference(CivicConceptReference concept, string banner)
+    {
+        ActiveConceptSlug = concept.Slug;
+        ActiveConceptTitle = concept.GetLocalizedTitle(ActiveLanguageCode);
+        ActiveConceptAnchor = concept.ConstitutionalAnchor;
+        ActiveConceptSummary = concept.GetLocalizedSummary(ActiveLanguageCode);
+        ActiveConceptPrimarySources = string.Join("  ·  ", concept.PrimarySourceUrls);
+        ActiveConceptReferrerBanner = banner;
+        ActiveConceptRelatedSection = concept.RelatedSectionId;
+
+        IsAskAvaOpen = false;
+        IsGroundingSheetOpen = false;
+        IsQuickSearchOpen = false;
+        IsWelcomeVisible = false;
+        IsConceptCodexOpen = true;
+        RaiseVisibilityChanged();
+    }
+
+    public void OpenBrief(string briefId)
+    {
+        if (string.IsNullOrWhiteSpace(briefId))
+            return;
+
+        CloseActiveOverlay();
+        switch (briefId.Trim().ToLowerInvariant())
+        {
+            case "lok-sabha-capex-2026":
+                SelectSection("lens");
+                break;
+            case "state-water-circular-ml":
+                SelectLanguage("ml-IN");
+                SelectSection("policy");
+                break;
+            default:
+                SelectSection("policy");
+                break;
+        }
+    }
+
+    public void SelectWatchlist(string watchlistId)
+    {
+        CloseActiveOverlay();
+        switch (watchlistId?.Trim().ToLowerInvariant())
+        {
+            case "wl-dpdp":
+                SelectSection("precedents");
+                break;
+            case "wl-constituency":
+                SelectSection("lens");
+                break;
+            default:
+                SelectSection("policy");
+                break;
+        }
+    }
+
+    public void RefreshQuickSearch()
+    {
+        QuickSearchResults.Clear();
+        var q = QuickSearchQuery?.Trim() ?? string.Empty;
+
+        foreach (var brief in RecentBriefs)
+        {
+            if (string.IsNullOrEmpty(q) ||
+                brief.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                brief.KindBadge.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                brief.SourceCitation.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                QuickSearchResults.Add(new CivicQuickSearchItem(
+                    Kind: "brief",
+                    IdOrSlug: brief.Id,
+                    Title: brief.Title,
+                    Subtitle: $"{brief.SourceCitation} · {brief.MetaLine}",
+                    BadgeText: brief.KindBadge));
+            }
+        }
+
+        foreach (var concept in _conceptCodex.Search(q, maxResults: 6))
+        {
+            QuickSearchResults.Add(new CivicQuickSearchItem(
+                Kind: "concept",
+                IdOrSlug: concept.Slug,
+                Title: concept.GetLocalizedTitle(ActiveLanguageCode),
+                Subtitle: concept.ConstitutionalAnchor,
+                BadgeText: "[T] CODEX"));
+        }
+    }
+
+    public void OpenSearchResult(CivicQuickSearchItem? item)
+    {
+        if (item is null)
+            return;
+
+        if (string.Equals(item.Kind, "concept", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenConceptBySlug(item.IdOrSlug);
+        }
+        else
+        {
+            OpenBrief(item.IdOrSlug);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAskAva()
+    {
+        IsAskAvaOpen = !IsAskAvaOpen;
+        if (IsAskAvaOpen)
+        {
+            IsGroundingSheetOpen = false;
+            IsConceptCodexOpen = false;
+            IsQuickSearchOpen = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenQuickSearch()
+    {
+        RefreshQuickSearch();
+        IsQuickSearchOpen = !IsQuickSearchOpen;
+        if (IsQuickSearchOpen)
+        {
+            IsAskAvaOpen = false;
+            IsGroundingSheetOpen = false;
+            IsConceptCodexOpen = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSampleConceptCodex() =>
+        OpenConceptBySlug("finance-commission-horizontal-devolution");
+
+    [RelayCommand]
+    private void ExploreConceptRelatedSection()
+    {
+        var target = string.IsNullOrWhiteSpace(ActiveConceptRelatedSection) ? "policy" : ActiveConceptRelatedSection;
+        IsConceptCodexOpen = false;
+        SelectSection(target);
+    }
+
+    [RelayCommand]
+    private void SwitchCountryPack(string? packId)
+    {
+        if (!string.IsNullOrWhiteSpace(packId))
+            SelectCountryPack(packId);
+    }
+
+    [RelayCommand]
+    private void OpenSettings() => SelectSection("settings");
+
+    [RelayCommand]
+    private void OpenWelcome() => SelectSection("welcome");
+
+    [RelayCommand]
+    private void EnterCivicBrief() => SelectSection("brief");
+
+    [RelayCommand]
+    private void OpenGroundingSheet()
+    {
+        var preview = _groundingService.PreviewRedactedQuery(
+            string.IsNullOrWhiteSpace(GroundingQueryInput) ? ActivePolicy.Title : GroundingQueryInput);
+        GroundingSanitizedPreview = preview.SanitizedQuery;
+        IsGroundingSheetOpen = true;
+        IsAskAvaOpen = false;
+        IsConceptCodexOpen = false;
+        IsQuickSearchOpen = false;
+    }
+
+    [RelayCommand]
+    private void CloseActiveOverlay()
+    {
+        IsAskAvaOpen = false;
+        IsGroundingSheetOpen = false;
+        IsConceptCodexOpen = false;
+        IsQuickSearchOpen = false;
+    }
+
+    public ValueTask DrainAsync(CancellationToken cancellationToken)
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return ValueTask.CompletedTask;
+        return _memKernel.DisposeAsync();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+        _ = _memKernel.DisposeAsync();
+    }
+
+    [RelayCommand]
+    private async Task RunPrimarySourceVerificationAsync()
+    {
+        var preview = _groundingService.PreviewRedactedQuery(
+            string.IsNullOrWhiteSpace(GroundingQueryInput) ? ActivePolicy.Title : GroundingQueryInput);
+        GroundingSanitizedPreview = preview.SanitizedQuery;
+
+        var result = await _groundingService.VerifyOfficialUrlAsync(
+            rawQuery: GroundingQueryInput,
+            candidateUrl: new Uri("https://indiabudget.gov.in/doc/Budget_at_Glance.pdf"),
+            isOptInEnabled: IsOptInPrimarySourceEnabled,
+            isAirGapped: IsAirGappedOfflineLock,
+            explicitUserConsentConfirmed: IsOptInPrimarySourceEnabled && !IsAirGappedOfflineLock,
+            countryPackId: ActiveCountryPackId);
+
+        GroundingStatusMessage = result.StatusMessage;
+    }
+
+    [RelayCommand]
+    private async Task SendAskAvaAsync()
+    {
+        if (string.IsNullOrWhiteSpace(AskAvaPrompt))
+            return;
+
+        var prompt = AskAvaPrompt.Trim();
+        var brief = await _memKernel.BuildCivicBriefAsync(prompt, tokenBudget: 800);
+        AskAvaResponse =
+            $"MemKernel Brief ({brief.UserRules.Length} [U] · {brief.ToolFacts.Length} [T] · {brief.AssistantNotes.Length} [A]):\n" +
+            $"For \"{prompt}\" — Primary records [T] cite {ActivePolicy.ConstitutionalJurisdiction} & exact statutory clauses in Pane A. " +
+            "Proponents emphasize formalization/capital outlay goals; critics raise compliance readiness, federal balance, and delegated rule limits. (100% offline)";
+        AskAvaPrompt = string.Empty;
+    }
+
+    [RelayCommand]
+    private void AnalyzeCustomStatement()
+    {
+        if (string.IsNullOrWhiteSpace(CustomStatementInput))
+            return;
+
+        ActiveStatement = _analysisEngine.AnalyzeStatementOffline(
+            analysisId: $"stmt-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
+            verbatimQuote: CustomStatementInput.Trim(),
+            speaker: "User-Submitted Statement",
+            speakerRole: "Public Statement / Forward",
+            dateIso: DateTimeOffset.UtcNow.ToString("yyyy-MM-dd"),
+            forumOrOrigin: "Local Offline Input (Origin Unverified [A])",
+            quoteProvenanceRing: CivicTrustRing.CommentaryOrDraft,
+            localVerifiedRecords: [CivicSampleCorpus.CreateSampleBudgetPrimarySpan()],
+            countryPackId: ActiveCountryPackId,
+            languageCode: ActiveLanguageCode);
+
+        SelectSection("lens");
+    }
+
+    [RelayCommand]
+    private void ToggleAirGap()
+    {
+        IsAirGappedOfflineLock = !IsAirGappedOfflineLock;
+        if (IsAirGappedOfflineLock)
+            IsOptInPrimarySourceEnabled = false;
+        OnPropertyChanged(nameof(OfflineBadgeText));
+    }
+
+    private void InitializeNavigation()
+    {
+        PrimaryNavItems.Add(new SpatialNavItem { Id = "brief", Label = "Civic Brief", IconId = "home", Badge = "3", IsActive = true });
+        PrimaryNavItems.Add(new SpatialNavItem { Id = "policy", Label = "Bill & Policy", IconId = "document", Badge = "12" });
+        PrimaryNavItems.Add(new SpatialNavItem { Id = "lens", Label = "Statement Lens", IconId = "quote", Badge = "8" });
+        PrimaryNavItems.Add(new SpatialNavItem { Id = "precedents", Label = "Precedents", IconId = "clock" });
+        PrimaryNavItems.Add(new SpatialNavItem { Id = "vault", Label = "Civic Vault", IconId = "shield", Badge = "29" });
+
+        foreach (var wl in CivicSampleCorpus.CreateDefaultWatchlists())
+        {
+            CollectionItems.Add(new SpatialCollectionItem
+            {
+                Id = wl.WatchlistId,
+                Label = wl.Title,
+                Meta = wl.ItemCount.ToString(),
+            });
+        }
+    }
+
+    private void LoadPacksAndLanguages()
+    {
+        foreach (var pack in _packRegistry.AllPacks)
+            AvailableCountryPacks.Add(pack);
+
+        var india = _packRegistry.GetIndiaPack();
+        foreach (var lang in india.Languages)
+            AvailableLanguages.Add(lang);
+    }
+
+    private void LoadSampleBriefs()
+    {
+        RecentBriefs.Add(new CivicBriefSummary(
+            "finance-bill-2026",
+            "Union Finance Bill 2026 · Sections 14–19 Direct Tax & MSME Credit",
+            "BILL DECONSTRUCTOR",
+            "egazette.gov.in · Verified [T]",
+            "6 sectors mapped · 3 delegated rule alerts · Audio 3m 20s (EN / HI / ML)",
+            CivicTrustRing.PrimaryOfficialRecord,
+            "en-IN",
+            DateTimeOffset.UtcNow));
+
+        RecentBriefs.Add(new CivicBriefSummary(
+            "lok-sabha-capex-2026",
+            "Parliamentary Debate Quote · Rural Employment Outlay vs. Actual Spend",
+            "STATEMENT LENS",
+            "Lok Sabha Transcript · [T] + [A]",
+            "Factual baseline verified (MoSPI) · Proponents (2+) · Critics (2+) · 3 Context Lenses",
+            CivicTrustRing.PrimaryOfficialRecord,
+            "en-IN",
+            DateTimeOffset.UtcNow.AddMinutes(-15)));
+
+        RecentBriefs.Add(new CivicBriefSummary(
+            "state-water-circular-ml",
+            "State Water & Irrigation Circular · Canal Modernization Allocation",
+            "INDIC OCR SCAN",
+            "Local PDF · Malayalam → EN/HI",
+            "Jurisdiction: State List (Schedule VII, List II) · Citizen eligibility extracted",
+            CivicTrustRing.CommentaryOrDraft,
+            "ml-IN",
+            DateTimeOffset.UtcNow.AddHours(-2)));
+    }
+
+    private void RaiseVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(IsCivicBriefVisible));
+        OnPropertyChanged(nameof(IsPolicyVisible));
+        OnPropertyChanged(nameof(IsStatementLensVisible));
+        OnPropertyChanged(nameof(IsPrecedentsVisible));
+        OnPropertyChanged(nameof(IsVaultOrSettingsVisible));
+    }
+}

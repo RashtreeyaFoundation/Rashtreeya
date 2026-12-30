@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Rashtreeya.UI.Views"
+        xmlns:vm="using:Rashtreeya.UI.ViewModels"
+        x:Class="Rashtreeya.Desktop.MainWindow"
+        x:DataType="vm:RashtreeyaShellViewModel"
+        Title="Rashtreeya — Civic &amp; Political Literacy"
+        Width="1280"
+        Height="800"
+        MinWidth="380"
+        MinHeight="600"
+        RequestedThemeVariant="{Binding ActiveTheme}">
+  <views:MainShellView />
+</Window>

@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Rashtreeya.Infrastructure</RootNamespace>
+    <AssemblyName>Rashtreeya.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="SQLitePCLRaw.core" />
+    <PackageReference Include="SQLitePCLRaw.provider.dynamic_cdecl" />
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rashtreeya.Core/Rashtreeya.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(InnvtFrameworkMode)' != 'LocalSource'">
+    <PackageReference Include="Innvt.Framework.Contracts" />
+    <PackageReference Include="Innvt.Framework.Contracts.Crypto" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(InnvtFrameworkMode)' == 'OfficialPackage'">
+    <PackageReference Include="Innvt.Framework.Abstractions" />
+    <PackageReference Include="Innvt.Framework.Core" />
+    <PackageReference Include="Innvt.Framework.AI.Abstractions" />
+    <PackageReference Include="Innvt.Framework.AI.Ava" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(InnvtFrameworkMode)' == 'LocalSource'">
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Contracts/Innvt.Framework.Contracts.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Contracts.Crypto/Innvt.Framework.Contracts.Crypto.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Abstractions/Innvt.Framework.Abstractions.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Core/Innvt.Framework.Core.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.AI.Abstractions/Innvt.Framework.AI.Abstractions.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.AI.Ava/Innvt.Framework.AI.Ava.csproj" />
+  </ItemGroup>
+</Project>

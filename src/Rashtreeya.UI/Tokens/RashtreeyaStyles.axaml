@@ -1,0 +1,76 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Styles xmlns="https://github.com/avaloniaui">
+  <!-- Constitution v3 Elevated Spatial Glass Cards & Architectural 6px Chips (Zero Pill Clutter) -->
+  <Style Selector="Border.rashtreeya-card">
+    <Setter Property="Background" Value="{DynamicResource RashtreeyaCardFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RashtreeyaCardStrokeBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style Selector="Border.rashtreeya-card-compact">
+    <Setter Property="Background" Value="{DynamicResource RashtreeyaCardElevatedBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RashtreeyaCardStrokeBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+  <Style Selector="Border.rashtreeya-card-navy">
+    <Setter Property="Background" Value="{DynamicResource InnvtBrandInstitutionalSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtBrandInstitutionalBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14" />
+  </Style>
+  <Style Selector="Border.rashtreeya-card-verified">
+    <Setter Property="Background" Value="{DynamicResource InnvtBrandVerifiedSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtBrandVerifiedBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="14" />
+  </Style>
+  <Style Selector="Border.rashtreeya-chip">
+    <Setter Property="Background" Value="{DynamicResource RashtreeyaSubtleChipBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RashtreeyaCardStrokeBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.rashtreeya-chip-saffron">
+    <Setter Property="Background" Value="{DynamicResource InnvtAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtAccentBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.rashtreeya-chip-navy">
+    <Setter Property="Background" Value="{DynamicResource InnvtBrandInstitutionalSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtBrandInstitutionalBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.rashtreeya-chip-verified">
+    <Setter Property="Background" Value="{DynamicResource InnvtBrandVerifiedSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtBrandVerifiedBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.rashtreeya-chip-warning">
+    <Setter Property="Background" Value="{DynamicResource RashtreeyaWarningSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource RashtreeyaWarningBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,3" />
+  </Style>
+  <Style Selector="Border.rashtreeya-popover">
+    <Setter Property="Background" Value="{DynamicResource RashtreeyaPopoverGlassBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource InnvtAccentBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1.2" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="18" />
+    <Setter Property="BoxShadow" Value="{DynamicResource InnvtCardShadow}" />
+  </Style>
+</Styles>

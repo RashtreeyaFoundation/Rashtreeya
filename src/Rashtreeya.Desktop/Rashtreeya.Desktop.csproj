@@ -1,0 +1,34 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Rashtreeya.Desktop</RootNamespace>
+    <AssemblyName>Rashtreeya.Desktop</AssemblyName>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">osx-arm64</RuntimeIdentifier>
+    <ApplicationId>com.rashtreeya.app</ApplicationId>
+    <AppHostDotNetSearch>AppLocal</AppHostDotNetSearch>
+  </PropertyGroup>
+  <Import Project="$(InnvtFrameworkRoot)/eng/SqlCipher.Native.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource' And ('$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64' Or '$(RashtreeyaAllowCrossHostSqlCipherDeferral)' != 'true')" />
+  <ItemGroup>
+    <None Include="../../../../LICENSE" Condition="Exists('../../../../LICENSE')" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../../../THIRD_PARTY_NOTICES.md" Condition="Exists('../../../../THIRD_PARTY_NOTICES.md')" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rashtreeya.Core/Rashtreeya.Core.csproj" />
+    <ProjectReference Include="../Rashtreeya.Infrastructure/Rashtreeya.Infrastructure.csproj" />
+    <ProjectReference Include="../Rashtreeya.UI/Rashtreeya.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(InnvtFrameworkMode)' == 'OfficialPackage'">
+    <PackageReference Include="Innvt.Framework.Avalonia" />
+    <PackageReference Include="Innvt.Framework.Avalonia.Desktop" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(InnvtFrameworkMode)' == 'LocalSource'">
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Avalonia/Innvt.Framework.Avalonia.csproj" />
+    <ProjectReference Include="$(InnvtFrameworkRoot)/src/Innvt.Framework.Avalonia.Desktop/Innvt.Framework.Avalonia.Desktop.csproj" />
+  </ItemGroup>
+</Project>

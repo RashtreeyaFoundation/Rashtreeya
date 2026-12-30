@@ -1,0 +1,57 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">iossimulator-arm64</RuntimeIdentifier>
+    <RootNamespace>Rashtreeya.iOS</RootNamespace>
+    <AssemblyName>Rashtreeya.iOS</AssemblyName>
+    <ApplicationId>com.rashtreeya.app</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <Nullable>enable</Nullable>
+    <UseInterpreter Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">true</UseInterpreter>
+    <RunAOTCompilation Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">false</RunAOTCompilation>
+    <MtouchUseLlvm Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">false</MtouchUseLlvm>
+    <MtouchLink Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">None</MtouchLink>
+    <AotCompileMaxDegreeOfParallelism Condition="'$(AotCompileMaxDegreeOfParallelism)' == ''">1</AotCompileMaxDegreeOfParallelism>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104</WarningsNotAsErrors>
+    <InnvtPackageAvaIosNative>true</InnvtPackageAvaIosNative>
+    <InnvtSqlCipherIosMinimumVersion>15.0</InnvtSqlCipherIosMinimumVersion>
+    <InnvtSqlCipherNativeRoot>$(InnvtFrameworkRoot)/artifacts/native/sqlcipher/ios-simulator-commoncrypto-4.19.0-wave10-20261216-r1</InnvtSqlCipherNativeRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.iOS" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="SkiaSharp.NativeAssets.iOS" />
+    <PackageReference Include="SQLitePCLRaw.provider.internal" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rashtreeya.UI/Rashtreeya.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(InnvtFrameworkRoot)/artifacts/native/ava/AvaMobileFfi.xcframework/Info.plist')">
+    <ReferenceNativeSymbol Include="ava_memkernel_open"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_upsert"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_query"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_build_brief"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_ingest_report"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_snapshot"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_memkernel_close"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_firecrawl_scrape"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_firecrawl_crawl"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_firecrawl_map"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+    <ReferenceNativeSymbol Include="ava_firecrawl_extract_to_memkernel"><SymbolType>Function</SymbolType></ReferenceNativeSymbol>
+  </ItemGroup>
+  <ItemGroup>
+    <BundleResource Include="../../../../LICENSE" Condition="Exists('../../../../LICENSE')" LogicalName="LICENSE" />
+    <BundleResource Include="../../../../THIRD_PARTY_NOTICES.md" Condition="Exists('../../../../THIRD_PARTY_NOTICES.md')" LogicalName="THIRD_PARTY_NOTICES.md" />
+  </ItemGroup>
+  <Import Project="$(InnvtFrameworkRoot)/eng/AppleToolchain.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource'" />
+  <Import Project="$(InnvtFrameworkRoot)/eng/SqlCipher.Native.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource'" />
+  <Import Project="$(InnvtFrameworkRoot)/eng/Ava.Native.Mobile.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource' And '$(_InnvtAvaMobileTargetsImported)' != 'true'" />
+</Project>

@@ -1,0 +1,75 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rashtreeya.UI.Views.VaultSettingsView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12" Margin="2,2,2,16">
+      <!-- D06 Vault, MemKernel & Settings Header -->
+      <Border Classes="rashtreeya-card">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Text="LOCAL ENCRYPTED CIVIC VAULT &amp; SYSTEM CONTROLS · P0.04.5"
+                       FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+            <TextBlock Text="SQLCipher Vault · MemKernel U &gt; T &gt; A · 22-Language Indic Pack · Country Packs"
+                       FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="1" Classes="rashtreeya-chip-verified" VerticalAlignment="Center">
+            <TextBlock Text="{Binding OfflineBadgeText}" FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <Border Grid.Column="0" Classes="rashtreeya-card-navy">
+          <StackPanel Spacing="10">
+            <TextBlock Text="MemKernel 5-Zone OS-MMU &amp; Ava Core Runtime" FontSize="14.5" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding MemKernelSummaryText}" FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+            <Border Classes="rashtreeya-card-compact">
+              <TextBlock Text="Indic Track: Param2-17B-A2.4B · Sarvam-Translate · Svara-TTS + SNAC-24kHz · Omnilingual-ASR · Patram1.5/PaddleOCR-VL"
+                         FontSize="12" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="rashtreeya-card-compact">
+              <TextBlock Text="System-1 Safety: DeBERTa-v3 Prompt-Injection + Stanford-Deidentifier-PII · Always On (Tier 0)"
+                         FontSize="12" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="rashtreeya-card-compact">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Constitutional Codex &amp; Read-Only Deep-Link Bridge (rashtreeya://concept/&lt;slug&gt;)"
+                           FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="16 canonical Innvt.CivicConcepts.v1 references (EN / HI / ML) · Hard one-way firewall (zero vault writes)"
+                           FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" />
+                <Button Classes="subtle compact" Content="Open Constitutional Concept Codex (⌘K)"
+                        Command="{Binding OpenSampleConceptCodexCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="rashtreeya-card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Privacy, Script Direction &amp; Accessibility" FontSize="14.5" FontWeight="SemiBold" />
+            <CheckBox IsChecked="{Binding IsAirGappedOfflineLock}"
+                      Content="Strict Offline Air-Gap Lock (Zero Outbound Network)" />
+            <CheckBox IsChecked="{Binding IsSolidGlass}"
+                      Content="High-Contrast Solid Glass (Reduce Transparency AAA)" />
+            <CheckBox IsChecked="{Binding UseDyslexiaReadingRuler}"
+                      Content="Dyslexia Reading Ruler &amp; Wide Line Spacing" />
+            <CheckBox IsChecked="{Binding UseHyperlegibleFont}"
+                      Content="Atkinson Hyperlegible / Noto Indic Reading Surface" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="subtle compact" Content="India Pack v1 (23 Langs)"
+                      Click="OnCountryPackClicked" Tag="in-union-states-v1" />
+              <Button Classes="subtle compact" Content="Global Template Pack"
+                      Click="OnCountryPackClicked" Tag="global-template-v1" />
+            </StackPanel>
+            <Button Classes="subtle compact" Content="Switch 22 Indian Languages &amp; Script Direction"
+                    Command="{Binding OpenWelcomeCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

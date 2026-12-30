@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rashtreeya.Core/Rashtreeya.Core.csproj" />
+    <Project Path="src/Rashtreeya.Infrastructure/Rashtreeya.Infrastructure.csproj" />
+    <Project Path="src/Rashtreeya.UI/Rashtreeya.UI.csproj" />
+    <Project Path="src/Rashtreeya.Desktop/Rashtreeya.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rashtreeya.Architecture.Tests/Rashtreeya.Architecture.Tests.csproj" />
+    <Project Path="tests/Rashtreeya.Core.Tests/Rashtreeya.Core.Tests.csproj" />
+    <Project Path="tests/Rashtreeya.UI.Tests/Rashtreeya.UI.Tests.csproj" />
+  </Folder>
+</Solution>

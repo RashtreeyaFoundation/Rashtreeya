@@ -1,0 +1,94 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rashtreeya.UI.Views.PolicyDeconstructorView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12" Margin="2,2,2,16">
+      <!-- D03 Bill Context Header -->
+      <Border Classes="rashtreeya-card">
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Border Classes="rashtreeya-chip-navy">
+              <TextBlock Text="[T] PRIMARY SOURCE" FontSize="10" FontWeight="SemiBold"
+                         Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+            </Border>
+            <Border Classes="rashtreeya-chip-saffron">
+              <TextBlock Text="{Binding ActivePolicy.ConstitutionalJurisdiction}" FontSize="10" FontWeight="SemiBold"
+                         Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{Binding ActivePolicy.Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding ActivePolicy.CitizenHeadline}" FontSize="13" Opacity="0.82" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- 2-Pane Spatial Bill Split: Primary Official Text + 6-Sector Impact Matrix -->
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <Border Grid.Column="0" Width="360" Classes="rashtreeya-card-navy" IsVisible="{Binding !IsCompactViewport}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Primary Official Text [T]" FontSize="14.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+            <ItemsControl ItemsSource="{Binding ActivePolicy.SourceSpans}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="rashtreeya-card-compact" Margin="0,0,0,8">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{Binding ClauseOrLocationRef}" FontSize="10.5" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+                      <TextBlock Text="{Binding VerbatimText}" FontSize="12" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding SourceAttribution}" FontSize="10.5" Opacity="0.68" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="rashtreeya-card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Six-Sector Impact Matrix · Gains &amp; Trade-offs" FontSize="15" FontWeight="SemiBold" />
+              <Border Grid.Column="1" Classes="rashtreeya-chip-verified">
+                <TextBlock Text="STRICTLY NON-PARTISAN · CLAUSE-CITED" FontSize="10" FontWeight="SemiBold"
+                           Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+              </Border>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding ActivePolicy.ImpactMatrix}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="rashtreeya-card-compact" Margin="0,0,0,8">
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding SectorLabel}" FontSize="13" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{Binding ClauseReference}" FontSize="10.5"
+                                   Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+                      </Grid>
+                      <ItemsControl ItemsSource="{Binding PotentialGains}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding StringFormat='+ {0}'}" FontSize="12"
+                                       Foreground="{DynamicResource InnvtBrandVerifiedBrush}" TextWrapping="Wrap" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <ItemsControl ItemsSource="{Binding PotentialTradeoffs}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding StringFormat='− {0}'}" FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

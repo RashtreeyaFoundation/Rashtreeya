@@ -1,0 +1,280 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fw="using:Innvt.Framework.Avalonia.Controls"
+             xmlns:views="using:Rashtreeya.UI.Views"
+             x:Class="Rashtreeya.UI.Views.MainShellView">
+  <!-- Indian Tricolour Civic Glassmorphism atmospheric spatial backdrop -->
+  <Grid Background="{DynamicResource RashtreeyaBackdropGradient}">
+    <Border Background="{DynamicResource RashtreeyaOrbSaffron}" IsHitTestVisible="False" />
+    <Border Background="{DynamicResource RashtreeyaOrbNavy}" IsHitTestVisible="False" />
+    <Border Background="{DynamicResource RashtreeyaOrbGreen}" IsHitTestVisible="False" />
+
+    <!-- Canonical InnvtSpatialShell — ZERO local shell forks! -->
+    <fw:InnvtSpatialShell x:Name="SpatialShell"
+                          Margin="10"
+                          AppName="Rashtreeya"
+                          AppIconId="shield"
+                          ActiveSectionTitle="{Binding ActiveSectionTitle}"
+                          ActiveNavId="{Binding ActiveNavId, Mode=TwoWay}"
+                          PrimaryNavHeader="WORKSPACE"
+                          PrimaryNavItems="{Binding PrimaryNavItems}"
+                          CollectionsTitle="WATCHLISTS"
+                          CollectionItems="{Binding CollectionItems}"
+                          SearchPlaceholder="Search bills, quotes, laws, or constitutional concepts…"
+                          SearchCommand="{Binding OpenQuickSearchCommand}"
+                          AskAvaLabel="Ask Ava"
+                          AskAvaBadge="Indic+50"
+                          ShowAskAva="True"
+                          AskAvaCommand="{Binding ToggleAskAvaCommand}"
+                          IsAskAvaActive="{Binding IsAskAvaOpen, Mode=OneWay}"
+                          SettingsLabel="Settings &amp; Languages"
+                          SettingsCommand="{Binding OpenSettingsCommand}"
+                          IsSettingsActive="{Binding IsSettingsActive, Mode=OneWay}"
+                          WorkspaceName="Citizen Vault"
+                          WorkspaceStatus="Encrypted · Offline"
+                          WorkspaceInitials="AN"
+                          IsSolid="{Binding IsSolidGlass}"
+                          ShowSimulatedTrafficLights="{Binding ShowSimulatedTrafficLights}"
+                          ReserveMacOsTrafficLightInset="False"
+                          ShellCornerRadius="20">
+      <fw:InnvtSpatialShell.TopActions>
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="subtle compact"
+                  Content="Verify Source"
+                  Command="{Binding OpenGroundingSheetCommand}"
+                  IsVisible="{Binding !IsCompactViewport}"
+                  AutomationProperties.Name="Open Opt-In Primary-Source Grounding Sheet" />
+          <Button Classes="subtle compact"
+                  Content="{Binding ThemeToggleLabel}"
+                  Command="{Binding ToggleThemeCommand}"
+                  MinWidth="54"
+                  AutomationProperties.Name="Toggle Dark and Light Civic Theme" />
+          <Button Classes="primary compact"
+                  Content="+ Analyze"
+                  Command="{Binding OpenWelcomeCommand}"
+                  IsVisible="{Binding !IsCompactViewport}"
+                  AutomationProperties.Name="Analyze New Bill or Statement" />
+        </StackPanel>
+      </fw:InnvtSpatialShell.TopActions>
+
+      <fw:InnvtSpatialShell.MainContent>
+        <Grid FlowDirection="{Binding ActiveFlowDirection}">
+          <views:CivicBriefView IsVisible="{Binding IsCivicBriefVisible}" />
+          <views:PolicyDeconstructorView IsVisible="{Binding IsPolicyVisible}" />
+          <views:StatementLensView IsVisible="{Binding IsStatementLensVisible}" />
+          <views:PrecedentsVaultView IsVisible="{Binding IsPrecedentsVisible}" />
+          <views:VaultSettingsView IsVisible="{Binding IsVaultOrSettingsVisible}" />
+          <views:WelcomeView IsVisible="{Binding IsWelcomeVisible}" />
+
+          <!-- Floating Zone-3 Ask Ava Contextual Civic Tutor Drawer -->
+          <Border Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsAskAvaOpen}"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Bottom"
+                  MaxWidth="380"
+                  Margin="14,16,14,70"
+                  AutomationProperties.Name="Ask Ava Local Civic Tutor Drawer">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Border Width="24" Height="24" CornerRadius="8" Margin="0,0,8,0"
+                        Background="{DynamicResource InnvtAccentSoftBrush}"
+                        VerticalAlignment="Center">
+                  <ContentControl x:Name="AskAvaDrawerMarkHost" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="1">
+                  <TextBlock x:Name="AskAvaDrawerTitle" Text="Ask Ava · Local Civic Tutor" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Text="MemKernel U &gt; T &gt; A · Strictly Non-Partisan" FontSize="11" Opacity="0.72" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="subtle icon-only" Content="✕"
+                        Command="{Binding ToggleAskAvaCommand}"
+                        AutomationProperties.Name="Close Ask Ava Drawer" MinWidth="28" MinHeight="28" />
+              </Grid>
+              <Border Classes="rashtreeya-card-compact">
+                <TextBlock Text="{Binding AskAvaResponse}" FontSize="12.5" TextWrapping="Wrap" />
+              </Border>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Text="{Binding AskAvaPrompt}"
+                         PlaceholderText="Ask about jurisdiction, clauses, or baseline data…"
+                         AutomationProperties.Name="Ask Ava Civic Question Input"
+                         MinHeight="34" Padding="10,6" />
+                <Button Grid.Column="1" Classes="primary" Content="Ask"
+                        Command="{Binding SendAskAvaCommand}"
+                        AutomationProperties.Name="Submit Question to Ava" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Dimmed Frosted Backdrop Scrim for Centered Modals -->
+          <Border Background="{DynamicResource RashtreeyaModalScrimBrush}"
+                  IsVisible="{Binding IsModalDialogOpen}"
+                  CornerRadius="14" />
+
+          <!-- S02 · Opt-In Primary-Source Grounding Sheet Modal Overlay -->
+          <Border x:Name="PrimarySourceGroundingSheet"
+                  Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsGroundingSheetOpen}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="620"
+                  Margin="16"
+                  AutomationProperties.Name="Opt-In Primary-Source Grounding Dialog">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="OPT-IN PRIMARY-SOURCE GROUNDING · P0.04.4 (DEFAULT OFF)"
+                             FontSize="10.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource RashtreeyaWarningBrush}" />
+                  <TextBlock Text="Verify Official Public Records With System-1 PII Redaction"
+                             FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
+                        Command="{Binding CloseActiveOverlayCommand}"
+                        AutomationProperties.Name="Close Grounding Sheet" MinWidth="28" MinHeight="28" />
+              </Grid>
+
+              <Border Classes="rashtreeya-card-verified">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="STEP 1 · SANITIZED OUTBOUND QUERY PREVIEW (0 PERSONAL NOTES SENT)"
+                             FontSize="10" FontWeight="SemiBold"
+                             Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+                  <TextBox Text="{Binding GroundingQueryInput}"
+                           AutomationProperties.Name="Primary Source Query Input"
+                           MinHeight="34" Padding="8,6" />
+                  <TextBlock Text="{Binding GroundingSanitizedPreview, StringFormat='Redacted Preview: {0}'}"
+                             FontSize="11.5" Opacity="0.85" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="Allowlisted India Pack v1 Portals: egazette.gov.in · sansad.in · indiabudget.gov.in · mospi.gov.in · rbi.org.in · sci.gov.in · prsindia.org"
+                         FontSize="11.5" Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" TextWrapping="Wrap" />
+
+              <Border Classes="rashtreeya-card-compact">
+                <TextBlock Text="{Binding GroundingStatusMessage}" FontSize="12" TextWrapping="Wrap" />
+              </Border>
+
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <CheckBox IsChecked="{Binding IsOptInPrimarySourceEnabled}"
+                          Content="Explicitly allow HTTPS fetch from allowlisted official portals"
+                          AutomationProperties.Name="Allow Official Primary Source Web Fetch" />
+                <Button Grid.Column="1" Classes="subtle compact" Content="Return Offline"
+                        Command="{Binding CloseActiveOverlayCommand}" />
+                <Button Grid.Column="2" Classes="primary compact" Content="Verify Official Record"
+                        Command="{Binding RunPrimarySourceVerificationCommand}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- S04 · Read-Only Constitutional Concept Reference Overlay (rashtreeya://concept/<slug>) -->
+          <Border x:Name="CivicConceptCodexOverlay"
+                  Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsConceptCodexOpen}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  MaxWidth="640"
+                  Margin="16"
+                  AutomationProperties.Name="Constitutional Concept Reference Overlay">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,*,*" Height="2">
+                <Border Grid.Column="0" Background="{DynamicResource InnvtAccentBrush}" Opacity="0.85" />
+                <Border Grid.Column="1" Background="{DynamicResource RashtreeyaHairlineWhiteBrush}" />
+                <Border Grid.Column="2" Background="{DynamicResource InnvtBrandVerifiedBrush}" Opacity="0.85" />
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Border Classes="rashtreeya-chip-navy">
+                      <TextBlock Text="[T] CONSTITUTIONAL REFERENCE" FontSize="10" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+                    </Border>
+                    <Border Classes="rashtreeya-chip-verified">
+                      <TextBlock Text="READ-ONLY · ZERO VAULT WRITE" FontSize="10" FontWeight="SemiBold"
+                                 Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Text="{Binding ActiveConceptTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ActiveConceptAnchor}" FontSize="12" FontWeight="SemiBold"
+                             Foreground="{DynamicResource InnvtBrandAccentTextBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
+                        Command="{Binding CloseActiveOverlayCommand}"
+                        AutomationProperties.Name="Close Constitutional Concept Overlay" MinWidth="28" MinHeight="28" VerticalAlignment="Top" />
+              </Grid>
+
+              <Border Classes="rashtreeya-card-compact">
+                <TextBlock Text="{Binding ActiveConceptSummary}" FontSize="13.5" LineHeight="21" TextWrapping="Wrap" />
+              </Border>
+
+              <Border Classes="rashtreeya-card-navy">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="PRIMARY OFFICIAL SOURCES &amp; FIREWALL PROVENANCE" FontSize="10" FontWeight="SemiBold"
+                             Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+                  <TextBlock Text="{Binding ActiveConceptPrimarySources}" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ActiveConceptReferrerBanner}" FontSize="11" Opacity="0.78" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding ActiveConceptSlug, StringFormat='rashtreeya://concept/{0}'}"
+                           FontSize="11" Opacity="0.72" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" Classes="subtle compact" Content="Close (Esc)"
+                        Command="{Binding CloseActiveOverlayCommand}" />
+                <Button Grid.Column="2" Classes="primary compact" Content="Open Civic Workspace →"
+                        Command="{Binding ExploreConceptRelatedSectionCommand}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Cmd+K / Ctrl+K Offline Civic Quick Search & Constitutional Codex Palette -->
+          <Border x:Name="CivicQuickSearchOverlay"
+                  Classes="rashtreeya-popover"
+                  IsVisible="{Binding IsQuickSearchOpen}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Top"
+                  Width="600"
+                  MaxWidth="620"
+                  Margin="16,32,16,16"
+                  AutomationProperties.Name="Civic Quick Search Command Palette">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="QuickSearchTextBox"
+                         Text="{Binding QuickSearchQuery}"
+                         PlaceholderText="Search local civic briefs &amp; 16 Constitutional Concepts (EN / HI / ML)…"
+                         AutomationProperties.Name="Civic Quick Search Input"
+                         MinHeight="36" Padding="10,7" />
+                <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
+                        Command="{Binding CloseActiveOverlayCommand}"
+                        AutomationProperties.Name="Close Quick Search" MinWidth="28" MinHeight="28" />
+              </Grid>
+              <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding QuickSearchResults}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Classes="subtle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              Margin="0,0,0,6" Padding="10,8"
+                              Click="OnQuickSearchResultClicked" Tag="{Binding}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                          <Border Grid.Column="0" Classes="rashtreeya-chip-navy" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Opacity="0.76" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <TextBlock Text="Shortcuts: ⌘K Search · ⌘1–5 Sections · ⌘, Settings · ⌘⇧L Theme · Esc Close · 100% Offline"
+                         FontSize="10.5" Opacity="0.68" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </fw:InnvtSpatialShell.MainContent>
+    </fw:InnvtSpatialShell>
+  </Grid>
+</UserControl>

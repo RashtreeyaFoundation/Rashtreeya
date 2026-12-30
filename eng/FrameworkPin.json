@@ -1,0 +1,66 @@
+{
+  "product": "Rashtreeya",
+  "applicationId": "com.rashtreeya.app",
+  "snapName": "rashtreeya",
+  "figmaFileKey": "K3eKFABfSvpKiOOY2hy8pc",
+  "frameworkWave": "Wave 33 Lockstep + Step 10/16 CNSA 2.0 Freeze (2026-12-30 — Innvt.ConsumerMode.props 3-mode OSS boundary + Innvt.Framework.Contracts.Crypto BouncyCastlePqcCryptoProvider 2.7.0 + Microsoft.Bcl.Cryptography 10.0.16 + 13/13 Gate #4 ACVP KATs + LIVE native Rust ava_memkernel_* + ava_firecrawl_* 19/19 exports)",
+  "frameworkRootPath": "../../../Framework",
+  "frameworkPublicSourceJsonSha256": "6ed79c9a46ddb0c469d99f95b03ac652673fd7b045fa463b748dc314c78b7dde",
+  "frameworkPublicSourceBytes": 175670,
+  "frameworkPublicSourceFileCount": 908,
+  "frameworkDesignTokensJsonSha256": "75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd",
+  "avaNativeOsxArm64": {
+    "relativePath": "artifacts/native/ava/osx-arm64/libava_mobile_ffi.dylib",
+    "lcUuid": "A7E17894-3253-318C-8105-111B907C3EA3",
+    "sha256": "007891771774a8afee3128181b3e44d0f31ad2960939b5541913065b6bc1f6ac",
+    "sizeBytes": 24029104,
+    "exportedSymbolCount": 19,
+    "stage2ModelsCount": 6,
+    "totalCatalogModels": 56
+  },
+  "brandOverlayKey": "brands.rashtreeya",
+  "brandThemeAxaml": "avares://Innvt.Framework.Design/Themes/RashtreeyaBrandTokens.axaml",
+  "brandPalette": {
+    "theme": "Indian Tricolour Civic Glassmorphism",
+    "dark": {
+      "saffron": "#FF9933",
+      "saffronHighlight": "#FFB366",
+      "saffronText": "#FF9933",
+      "onAccent": "#140B02",
+      "soft": "#FF993324",
+      "border": "#FF993357",
+      "institutional": "#4F74D6",
+      "institutionalText": "#7B9CF0",
+      "verified": "#22A855",
+      "canvas": "#080B14"
+    },
+    "light": {
+      "saffron": "#C85A00",
+      "saffronHover": "#A84900",
+      "saffronText": "#A84900",
+      "onAccent": "#FFFFFF",
+      "soft": "#C85A001A",
+      "border": "#C85A0047",
+      "institutional": "#132B75",
+      "institutionalText": "#132B75",
+      "verified": "#138808",
+      "canvas": "#F8FAFC"
+    }
+  },
+  "memKernelContract": {
+    "abstraction": "Innvt.Framework.AI.Abstractions.IMemKernelStore",
+    "implementation": "Innvt.Framework.AI.Ava.AvaMemKernelStore",
+    "nativeActivation": "AvaMemKernelStore.CreateWithOptionalNative",
+    "trustRingPrecedence": "U > T > A",
+    "capacityRangeBytes": [32768, 4194304]
+  },
+  "firecrawlContract": {
+    "abstraction": "Innvt.Framework.AI.Abstractions.IFirecrawlEngine",
+    "implementation": "Innvt.Framework.AI.Ava.AvaFirecrawlEngine",
+    "nativeActivation": "AvaFirecrawlEngine.TryCreate",
+    "airGapOfflineDefault": true,
+    "ssrfFailClosed": true,
+    "permittedTrustRings": ["Tool ([T])", "Assistant ([A])"]
+  },
+  "sqlCipherProducer": "macos-default-commoncrypto-4.19.0-wave10-20261216-r1"
+}

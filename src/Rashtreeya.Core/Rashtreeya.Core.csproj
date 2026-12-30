@@ -1,0 +1,11 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Rashtreeya.Core</RootNamespace>
+    <AssemblyName>Rashtreeya.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../eng/packs/*.json" LogicalName="Rashtreeya.Core.Packs.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

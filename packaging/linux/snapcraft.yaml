@@ -1,0 +1,48 @@
+name: rashtreeya
+base: core24
+version: '0.1.0'
+summary: Local-first, strictly non-partisan civic & political literacy companion
+description: |
+  Rashtreeya (com.rashtreeya.app) turns Parliamentary Bills, Budgets, Gazettes,
+  and public speeches into calm, mother-tongue briefings across all 22 Eighth
+  Schedule Indian languages plus English and pluggable global country packs.
+  Powered locally by Ava Core + MemKernel (U > T > A) and AES-256 SQLCipher.
+license: MIT
+icon: meta/gui/rashtreeya.png
+
+grade: devel
+confinement: strict
+
+architectures:
+  - build-on: [amd64]
+    build-for: [amd64]
+  - build-on: [arm64]
+    build-for: [arm64]
+
+apps:
+  rashtreeya:
+    command: bin/Rashtreeya.Desktop
+    desktop: meta/gui/rashtreeya.desktop
+    extensions: [gnome]
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - opengl
+      - home
+      - network
+      - audio-playback
+      - audio-record
+
+parts:
+  rashtreeya-app:
+    plugin: dump
+    source: bin
+    organize:
+      '*': bin/
+  rashtreeya-desktop-meta:
+    plugin: dump
+    source: meta
+    organize:
+      '*': meta/

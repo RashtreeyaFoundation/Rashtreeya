@@ -1,0 +1,65 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rashtreeya.UI.Views.WelcomeView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Border Classes="rashtreeya-card" Margin="12" Padding="24">
+      <StackPanel Spacing="16">
+        <Grid ColumnDefinitions="*,*,*" Height="3">
+          <Border Grid.Column="0" Background="{DynamicResource InnvtAccentBrush}" />
+          <Border Grid.Column="1" Background="{DynamicResource RashtreeyaHairlineWhiteBrush}" />
+          <Border Grid.Column="2" Background="{DynamicResource InnvtBrandVerifiedBrush}" />
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Welcome to Rashtreeya · Choose Your Civic Language &amp; Country Pack"
+                       FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="100% local-first on your device · Zero partisan endorsements · MemKernel U &gt; T &gt; A verified primary records"
+                       FontSize="12.5" Opacity="0.78" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="1" Classes="rashtreeya-chip-verified" VerticalAlignment="Center">
+            <TextBlock Text="OFFLINE READY · 0 CLOUD" FontSize="10.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+          </Border>
+        </Grid>
+
+        <Border Classes="rashtreeya-card-navy">
+          <TextBlock Text="[U] Editorial Integrity Pledge: Every law, budget, and speech separates verbatim official text [T], steel-manned proponents &amp; critics, and transparent analytical lenses — never voting instructions or partisan bias scores."
+                     FontSize="12.5" TextWrapping="Wrap" />
+        </Border>
+
+        <TextBlock Text="ALL 22 EIGHTH SCHEDULE INDIAN LANGUAGES + ENGLISH (INDIA PACK v1)"
+                   FontSize="10.5" FontWeight="SemiBold"
+                   Foreground="{DynamicResource InnvtBrandAccentTextBrush}" />
+
+        <ItemsControl ItemsSource="{Binding AvailableLanguages}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" ItemWidth="175" ItemHeight="58" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Classes="subtle" Margin="4" Padding="10,6" HorizontalContentAlignment="Left"
+                      Click="OnLanguageChipClicked" Tag="{Binding Code}">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding NativeName}" FontSize="13.5" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Language: {0} · Country Pack: India Union &amp; States v1'}"
+                     FontSize="12" VerticalAlignment="Center" Opacity="0.82" />
+          <Button Grid.Column="1" Classes="primary" Content="Enter Rashtreeya Civic Brief →"
+                  Command="{Binding EnterCivicBriefCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </ScrollViewer>
+</UserControl>

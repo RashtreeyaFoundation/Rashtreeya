@@ -1,0 +1,42 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>31</SupportedOSPlatformVersion>
+    <RootNamespace>Rashtreeya.Android</RootNamespace>
+    <AssemblyName>Rashtreeya.Android</AssemblyName>
+    <ApplicationId>com.rashtreeya.app</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <Nullable>enable</Nullable>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
+    <AotCompileMaxDegreeOfParallelism Condition="'$(AotCompileMaxDegreeOfParallelism)' == ''">1</AotCompileMaxDegreeOfParallelism>
+    <AndroidAotAdditionalArguments>ld-options=-z%20max-page-size=16384%20-z%20common-page-size=16384</AndroidAotAdditionalArguments>
+    <InnvtPackageAvaAndroidNative>true</InnvtPackageAvaAndroidNative>
+    <InnvtSqlCipherAndroidMinimumApi>31</InnvtSqlCipherAndroidMinimumApi>
+    <InnvtSqlCipherNativeRoot>$(InnvtFrameworkRoot)/artifacts/native/sqlcipher/android-libtomcrypt-4.19.0-wave10-20261216-r1</InnvtSqlCipherNativeRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Android" />
+    <PackageReference Include="SQLitePCLRaw.provider.dynamic_cdecl" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rashtreeya.Infrastructure/Rashtreeya.Infrastructure.csproj" />
+    <ProjectReference Include="../Rashtreeya.UI/Rashtreeya.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AndroidAsset Include="../../../../LICENSE" Condition="Exists('../../../../LICENSE')" LogicalName="LICENSE" />
+    <AndroidAsset Include="../../../../THIRD_PARTY_NOTICES.md" Condition="Exists('../../../../THIRD_PARTY_NOTICES.md')" LogicalName="THIRD_PARTY_NOTICES.md" />
+  </ItemGroup>
+  <Import Project="$(InnvtFrameworkRoot)/eng/SqlCipher.Native.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource'" />
+  <Import Project="$(InnvtFrameworkRoot)/eng/Ava.Native.Mobile.targets"
+          Condition="'$(InnvtFrameworkMode)' == 'LocalSource' And '$(_InnvtAvaMobileTargetsImported)' != 'true'" />
+</Project>
