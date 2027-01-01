@@ -72,6 +72,17 @@ public sealed class ArchitectureGuardTests
         Assert.Contains("avares://Innvt.Framework.Design/Themes/RashtreeyaBrandTokens.axaml", appAxaml, StringComparison.Ordinal);
         Assert.Contains("avares://Innvt.Framework.Avalonia/Themes/InnvtSpatialShell.axaml", appAxaml, StringComparison.Ordinal);
         Assert.Contains("<fw:InnvtSpatialShell", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("<onboarding:InnvtStartupGateOverlayHost", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("<fw:InnvtStartupRecoveryHost", mainShellAxaml, StringComparison.Ordinal);
+
+        var coordinatorCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Onboarding", "RashtreeyaOnboardingCoordinator.cs"));
+        Assert.Contains("ResetForFreshStart", coordinatorCs, StringComparison.Ordinal);
+        Assert.Contains("RequiresInitialTermsAcceptance", coordinatorCs, StringComparison.Ordinal);
+
+        var desktopProgram = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "Program.cs"));
+        var mobileAppCs = File.ReadAllText(Path.Combine(uiRoot, "App.axaml.cs"));
+        Assert.Contains("CreateForStartupRecovery", desktopProgram, StringComparison.Ordinal);
+        Assert.Contains("CreateForStartupRecovery", mobileAppCs, StringComparison.Ordinal);
 
         // Zero local forks of InnvtSpatialShell anywhere under src/
         var shellForks = Directory.EnumerateFiles(Path.Combine(appRoot, "src"), "*SpatialShell*.cs", SearchOption.AllDirectories)

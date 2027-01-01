@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Innvt.Framework.Abstractions.Lifecycle;
 using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.Avalonia.Controls;
+using Innvt.Framework.Avalonia.Controls.Onboarding;
 using Rashtreeya.Core.Domain;
 using Rashtreeya.Core.Services;
 using Rashtreeya.Infrastructure.Memory;
@@ -43,7 +44,20 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     [ObservableProperty] private bool _isTabletSplitViewport;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
+    [NotifyPropertyChangedFor(nameof(ActiveStartupStage), nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
+    private bool _isStartupRecoveryActive;
+
+    [ObservableProperty] private InnvtStartupRecoveryReason _startupRecoveryReason = InnvtStartupRecoveryReason.ProfileCorruptOrLocked;
+    [ObservableProperty] private string _startupRecoveryTitle = "We couldn't open your saved workspace";
+    [ObservableProperty] private string _startupRecoverySummary =
+        "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit.";
+    [ObservableProperty] private string _startupRecoveryDiagnostics = string.Empty;
+    [ObservableProperty] private string _startupRecoveryArchivePreview = string.Empty;
+    [ObservableProperty] private bool _isStartupRecoveryBusy;
+    [ObservableProperty] private string? _startupRecoveryStatusMessage;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveStartupStage), nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
     private bool _isOnboardingGateActive;
 
     [ObservableProperty]
@@ -53,7 +67,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     [ObservableProperty] private InnvtOnboardingStep _activeOnboardingStep = InnvtOnboardingStep.Welcome;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasActiveOverlay))]
+    [NotifyPropertyChangedFor(nameof(ActiveStartupStage), nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
     private bool _isWhatsNewDialogOpen;
 
     [ObservableProperty]
@@ -149,8 +163,15 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public string OnboardingTermsSummary => RashtreeyaOnboardingCoordinator.TermsSummary;
     public string OnboardingFullAgreementText => RashtreeyaOnboardingCoordinator.FullAgreementText;
     public string WhatsNewButtonLabel => $"What's New (v{CurrentAppVersion})";
-    public bool IsWorkspaceShellVisible => !IsOnboardingGateActive;
+    public InnvtStartupStage ActiveStartupStage =>
+        IsStartupRecoveryActive ? InnvtStartupStage.StartupRecovery
+        : IsOnboardingGateActive ? InnvtStartupStage.FirstTimeOnboarding
+        : IsWhatsNewDialogOpen ? InnvtStartupStage.WhatsNew
+        : InnvtStartupStage.Workspace;
+    public bool IsWorkspaceShellVisible => ActiveStartupStage == InnvtStartupStage.Workspace;
     public bool HasBackupValidationError => !string.IsNullOrWhiteSpace(BackupSettingsValidationError);
+    public Func<bool>? StartupRetryHandler { get; set; }
+    public Action? RequestAppShutdown { get; set; }
 
     public string ActiveBackupSummaryText =>
         $"{RashtreeyaOnboardingCoordinator.FormatProviderDisplayName(_onboarding.CurrentState.BackupProvider)} · {_onboarding.CurrentState.BackupCadence} · CNSA 2.0 INNVTKE1 + ML-DSA-87";
@@ -193,6 +214,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         _initialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
         _isOnboardingGateActive = _initialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
         _isWhatsNewDialogOpen = _initialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
+        _startupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
 
         _analysisEngine = new CivicAnalysisEngine(_packRegistry);
         _groundingService = new OptInPrimarySourceGroundingService(_packRegistry);
@@ -246,6 +268,117 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         string? stateDirectory = null,
         string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion) =>
         new(RashtreeyaOnboardingCoordinator.CreatePersistent(stateDirectory), currentAppVersion);
+
+    public static RashtreeyaShellViewModel CreateForStartupRecovery(
+        InnvtStartupRecoveryReason reason,
+        string technicalDiagnostics,
+        string? stateDirectory = null,
+        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion)
+    {
+        RashtreeyaOnboardingCoordinator coordinator;
+        try
+        {
+            coordinator = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDirectory);
+        }
+        catch (Exception)
+        {
+            coordinator = RashtreeyaOnboardingCoordinator.CreateInMemoryCompleted(currentAppVersion);
+        }
+
+        var vm = new RashtreeyaShellViewModel(coordinator, currentAppVersion);
+        vm.EnterStartupRecovery(reason, technicalDiagnostics);
+        return vm;
+    }
+
+    /// <summary>
+    /// Transitions the exclusive full-window startup gate into Framework Wave 34's calm single-surface
+    /// <see cref="InnvtStartupRecoveryHost"/> with plain-English copy and collapsed technical diagnostics.
+    /// </summary>
+    public void EnterStartupRecovery(
+        InnvtStartupRecoveryReason reason,
+        string technicalDiagnostics,
+        string? calmTitle = null,
+        string? calmSummary = null)
+    {
+        CloseNonBlockingModals();
+        StartupRecoveryReason = reason;
+        StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
+            ? "We couldn't open your saved workspace"
+            : calmTitle.Trim();
+        StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
+            ? "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit."
+            : calmSummary.Trim();
+        StartupRecoveryDiagnostics = technicalDiagnostics?.Trim() ?? string.Empty;
+        StartupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
+        StartupRecoveryStatusMessage = null;
+        IsStartupRecoveryBusy = false;
+        IsStartupRecoveryActive = true;
+    }
+
+    [RelayCommand]
+    private void RetryStartupRecovery(InnvtStartupRecoveryReason? reason)
+    {
+        _ = reason;
+        IsStartupRecoveryBusy = true;
+        try
+        {
+            var recovered = StartupRetryHandler?.Invoke() ?? true;
+            if (!recovered)
+            {
+                StartupRecoveryStatusMessage =
+                    "We still couldn't open your saved workspace. You can safely archive it to start fresh, or quit.";
+                return;
+            }
+
+            StartupRecoveryStatusMessage = null;
+            IsStartupRecoveryActive = false;
+            InitialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
+            IsOnboardingGateActive = InitialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
+            IsWhatsNewDialogOpen = InitialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
+        }
+        finally
+        {
+            IsStartupRecoveryBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ArchiveAndStartFresh(InnvtStartupRecoveryReason? reason)
+    {
+        _ = reason;
+        IsStartupRecoveryBusy = true;
+        try
+        {
+            _ = _onboarding.ArchiveUnreadableLocalDataAndResetForFreshStart();
+            StartupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
+            StartupRecoveryStatusMessage = null;
+            IsStartupRecoveryActive = false;
+
+            DetectedBackupLocations = _onboarding.DetectBackupLocations();
+            OnPropertyChanged(nameof(DetectedBackupLocations));
+            SelectedBackupProvider = InnvtBackupProvider.LocalOnly;
+            BackupCustomPath = null;
+            SelectedBackupCadence = InnvtBackupCadence.Daily;
+
+            InitialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
+            ActiveOnboardingStep = InnvtOnboardingStep.Welcome;
+            IsOnboardingReplayMode = false;
+            IsWhatsNewDialogOpen = false;
+            IsOnboardingGateActive = true;
+            RefreshOnboardingDisplayBindings();
+        }
+        finally
+        {
+            IsStartupRecoveryBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void QuitFromRecovery(InnvtStartupRecoveryReason? reason)
+    {
+        _ = reason;
+        RequestAppShutdown?.Invoke();
+    }
 
     public bool IsCivicBriefVisible => !IsWelcomeVisible && ActiveNavId == "brief";
     public bool IsPolicyVisible => !IsWelcomeVisible && ActiveNavId == "policy";

@@ -61,6 +61,7 @@ public sealed class RashtreeyaOnboardingCoordinator
         "4. Informational Purpose Only: Rashtreeya supports informed citizenship and does not provide legal, " +
         "financial, or voting advice.";
 
+    private readonly string _stateDirectory;
     private readonly string _localVaultRoot;
     private readonly RashtreeyaPqcBackupService _pqcBackupService;
 
@@ -70,7 +71,6 @@ public sealed class RashtreeyaOnboardingCoordinator
         displayName: AppDisplayName,
         applicationId: ApplicationId);
 
-    private readonly IInnvtOnboardingStateStore _store;
     private readonly IInnvtOnboardingGate _gate;
     private readonly InnvtBackupLocationResolver _locationResolver;
 
@@ -78,19 +78,23 @@ public sealed class RashtreeyaOnboardingCoordinator
         IInnvtOnboardingStateStore store,
         string localVaultRoot,
         IInnvtBackupEnvironmentProbe? environmentProbe = null,
-        RashtreeyaPqcBackupService? pqcBackupService = null)
+        RashtreeyaPqcBackupService? pqcBackupService = null,
+        string? stateDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(localVaultRoot);
 
-        _store = store;
         _gate = new InnvtOnboardingGate(store);
         _localVaultRoot = Path.GetFullPath(localVaultRoot);
+        _stateDirectory = string.IsNullOrWhiteSpace(stateDirectory)
+            ? Path.GetDirectoryName(_localVaultRoot) ?? _localVaultRoot
+            : Path.GetFullPath(stateDirectory);
         _locationResolver = new InnvtBackupLocationResolver(environmentProbe);
         _pqcBackupService = pqcBackupService ?? new RashtreeyaPqcBackupService();
     }
 
     public InnvtOnboardingState CurrentState => _gate.CurrentState;
+    public string StateDirectory => _stateDirectory;
     public string LocalVaultRoot => _localVaultRoot;
     public RashtreeyaPqcBackupService PqcBackupService => _pqcBackupService;
 
@@ -108,7 +112,7 @@ public sealed class RashtreeyaOnboardingCoordinator
             : Path.GetFullPath(localVaultRoot);
 
         var store = new InnvtOnboardingStateStore(resolvedStateDir);
-        return new RashtreeyaOnboardingCoordinator(store, resolvedVaultRoot, environmentProbe, pqcBackupService);
+        return new RashtreeyaOnboardingCoordinator(store, resolvedVaultRoot, environmentProbe, pqcBackupService, resolvedStateDir);
     }
 
     /// <summary>
@@ -213,7 +217,46 @@ public sealed class RashtreeyaOnboardingCoordinator
         InnvtBackupCadence backupCadence) =>
         _gate.UpdateBackupPreference(backupProvider, backupCustomPath, backupCadence);
 
-    public void ResetOnboardingState() => _store.Reset();
+    public static bool RequiresInitialTermsAcceptance(string? termsAcceptedVersion) =>
+        InnvtOnboardingState.RequiresInitialTermsAcceptance(termsAcceptedVersion);
+
+    /// <summary>
+    /// Clears persisted and in-memory onboarding state via <see cref="IInnvtOnboardingGate.ResetForFreshStart"/>
+    /// so subsequent startup routing evaluates cleanly as <see cref="InnvtStartupRouteDecision.FirstTimeOnboarding"/>.
+    /// </summary>
+    public InnvtOnboardingState ResetForFreshStart() => _gate.ResetForFreshStart();
+
+    /// <summary>
+    /// Safely archives any existing local data directory into a timestamped <c>recovery-archives</c>
+    /// subfolder (never deleting user files) and resets onboarding via <see cref="ResetForFreshStart"/>
+    /// so the user enters Wave 33 Visual Onboarding cleanly.
+    /// </summary>
+    public string ArchiveUnreadableLocalDataAndResetForFreshStart(DateTimeOffset? timestampUtc = null)
+    {
+        var archiveDir = BuildArchiveDestinationPath(timestampUtc);
+        if (Directory.Exists(_localVaultRoot) && Directory.EnumerateFileSystemEntries(_localVaultRoot).Any())
+        {
+            Directory.CreateDirectory(archiveDir);
+            foreach (var entry in Directory.EnumerateFileSystemEntries(_localVaultRoot))
+            {
+                var name = Path.GetFileName(entry);
+                var dest = Path.Combine(archiveDir, name);
+                if (Directory.Exists(entry))
+                    Directory.Move(entry, dest);
+                else if (File.Exists(entry))
+                    File.Move(entry, dest, overwrite: true);
+            }
+        }
+
+        _ = ResetForFreshStart();
+        return archiveDir;
+    }
+
+    public string BuildArchiveDestinationPath(DateTimeOffset? timestampUtc = null)
+    {
+        var ts = (timestampUtc ?? DateTimeOffset.UtcNow).ToString("yyyyMMdd-HHmmss");
+        return Path.Combine(_stateDirectory, "recovery-archives", $"rashtreeya-archive-{ts}");
+    }
 
     public IReadOnlyList<InnvtDetectedBackupLocation> DetectBackupLocations()
     {
@@ -351,21 +394,50 @@ public sealed class RashtreeyaOnboardingCoordinator
         RashtreeyaPqcBackupService? pqcBackupService = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDirectory);
-        _contractStore = new FileInnvtContractOnboardingStore(stateDirectory);
+        _stateDirectory = Path.GetFullPath(stateDirectory);
+        _contractStore = new FileInnvtContractOnboardingStore(_stateDirectory);
         _contractGate = new InnvtContractOnboardingGate(_contractStore);
         _localVaultRoot = string.IsNullOrWhiteSpace(localVaultRoot)
-            ? Path.Combine(Path.GetFullPath(stateDirectory), "vault")
+            ? Path.Combine(_stateDirectory, "vault")
             : Path.GetFullPath(localVaultRoot);
         _pqcBackupService = pqcBackupService ?? new RashtreeyaPqcBackupService();
     }
 
+    public string StateDirectory => _stateDirectory;
     public string LocalVaultRoot => _localVaultRoot;
     public RashtreeyaPqcBackupService PqcBackupService => _pqcBackupService;
+
+    public static bool RequiresInitialTermsAcceptance(string? termsAcceptedVersion) =>
+        InnvtContractOnboardingGate.RequiresInitialTermsAcceptance(termsAcceptedVersion);
 
     public InnvtContractStartupRoute EvaluateOpenSourceStartupRoute(
         string currentAppVersion = CurrentAppVersion,
         bool hasWhatsNewContent = true) =>
         _contractGate.EvaluateStartupRoute(currentAppVersion, hasWhatsNewContent);
+
+    public void ResetForFreshStart() => _contractGate.ResetForFreshStart();
+
+    public string ArchiveUnreadableLocalDataAndResetForFreshStart(DateTimeOffset? timestampUtc = null)
+    {
+        var ts = (timestampUtc ?? DateTimeOffset.UtcNow).ToString("yyyyMMdd-HHmmss");
+        var archiveDir = Path.Combine(_stateDirectory, "recovery-archives", $"rashtreeya-archive-{ts}");
+        if (Directory.Exists(_localVaultRoot) && Directory.EnumerateFileSystemEntries(_localVaultRoot).Any())
+        {
+            Directory.CreateDirectory(archiveDir);
+            foreach (var entry in Directory.EnumerateFileSystemEntries(_localVaultRoot))
+            {
+                var name = Path.GetFileName(entry);
+                var dest = Path.Combine(archiveDir, name);
+                if (Directory.Exists(entry))
+                    Directory.Move(entry, dest);
+                else if (File.Exists(entry))
+                    File.Move(entry, dest, overwrite: true);
+            }
+        }
+
+        ResetForFreshStart();
+        return archiveDir;
+    }
 
     public IReadOnlyList<InnvtContractBackupLocation> DetectOpenSourceBackupLocations(string? userProfilePath = null) =>
         InnvtContractBackupDetector.DetectAvailableLocations(userProfilePath);

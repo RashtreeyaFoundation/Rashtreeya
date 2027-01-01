@@ -4,6 +4,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:Rashtreeya.UI.Controls"
              xmlns:fw="using:Innvt.Framework.Avalonia.Controls"
+             xmlns:onboarding="using:Innvt.Framework.Avalonia.Controls.Onboarding"
              xmlns:views="using:Rashtreeya.UI.Views"
              x:Class="Rashtreeya.UI.Views.MainShellView">
   <!-- Indian Tricolour Civic Glassmorphism atmospheric spatial backdrop -->
@@ -12,10 +13,13 @@
     <Border Background="{DynamicResource RashtreeyaOrbNavy}" IsHitTestVisible="False" />
     <Border Background="{DynamicResource RashtreeyaOrbGreen}" IsHitTestVisible="False" />
 
-    <!-- Canonical InnvtSpatialShell — ZERO local shell forks! Hidden during mandatory first-run for zero-flash startup -->
-    <fw:InnvtSpatialShell x:Name="SpatialShell"
-                          IsVisible="{Binding IsWorkspaceShellVisible}"
-                          Margin="10"
+    <!-- Wave 34 Exclusive Full-Viewport Startup Gate Host: StartupRecovery -> FirstTimeOnboarding -> WhatsNew -> Workspace -->
+    <onboarding:InnvtStartupGateOverlayHost x:Name="StartupGateOverlayHost"
+                                            ActiveStage="{Binding ActiveStartupStage}">
+      <onboarding:InnvtStartupGateOverlayHost.WorkspaceContent>
+        <!-- Canonical InnvtSpatialShell — ZERO local shell forks! -->
+        <fw:InnvtSpatialShell x:Name="SpatialShell"
+                              Margin="10"
                           AppName="Rashtreeya"
                           AppIconId="shield"
                           ActiveSectionTitle="{Binding ActiveSectionTitle}"
@@ -348,69 +352,97 @@
         </Grid>
       </fw:InnvtSpatialShell.MainContent>
     </fw:InnvtSpatialShell>
+      </onboarding:InnvtStartupGateOverlayHost.WorkspaceContent>
 
-    <!-- Wave 33 Zero-Flash Persistent First-Run Onboarding Host (NEVER auto-dismisses!) -->
-    <Grid x:Name="OnboardingGateOverlay"
-          IsVisible="{Binding IsOnboardingGateActive}"
-          AutomationProperties.Name="Rashtreeya First-Run Onboarding Flow">
-      <fw:InnvtOnboardingFlowHost x:Name="OnboardingFlowHost"
-                                  CurrentStep="{Binding ActiveOnboardingStep, Mode=TwoWay}"
-                                  AppDisplayName="Rashtreeya"
-                                  Headline="{Binding OnboardingHeadline}"
-                                  Subtitle="{Binding OnboardingSubtitle}"
-                                  StoryItems="{Binding OnboardingStoryItems}"
-                                  TermsSummary="{Binding OnboardingTermsSummary}"
-                                  FullAgreementText="{Binding OnboardingFullAgreementText}"
-                                  DetectedLocations="{Binding DetectedBackupLocations}"
-                                  SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
-                                  BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
-                                  SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
-                                  QuickStartTitle="Choose Your Civic Language"
-                                  QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
-                                  FinishButtonText="Enter Rashtreeya"
-                                  IsSolid="{Binding IsSolidGlass}"
-                                  CompleteCommand="{Binding CompleteOnboardingCommand}">
-        <fw:InnvtOnboardingFlowHost.LogoContent>
-          <controls:RashtreeyaLogoSlot SlotSize="56" ShowBadgeContainer="True" />
-        </fw:InnvtOnboardingFlowHost.LogoContent>
-        <fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
-          <StackPanel Spacing="10">
-            <ItemsControl ItemsSource="{Binding AvailableLanguages}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Button Classes="subtle compact" Padding="10,6"
-                          Click="OnOnboardingLanguageChipClicked" Tag="{Binding Code}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="{Binding NativeName}" FontSize="12.5" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Civic Language: {0} · Country Pack: India Union &amp; States v1'}"
-                       FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
-          </StackPanel>
-        </fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
-      </fw:InnvtOnboardingFlowHost>
-    </Grid>
+      <!-- Wave 34 Calm Single-Surface Startup Recovery Host (MaxWidth=580, plain English, collapsed Technical details) -->
+      <onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
+        <fw:InnvtStartupRecoveryHost x:Name="StartupRecoveryHost"
+                                     AppDisplayName="Rashtreeya"
+                                     Reason="{Binding StartupRecoveryReason}"
+                                     ErrorTitle="{Binding StartupRecoveryTitle}"
+                                     ErrorSummary="{Binding StartupRecoverySummary}"
+                                     DetailDiagnostics="{Binding StartupRecoveryDiagnostics}"
+                                     ArchiveDestinationPreview="{Binding StartupRecoveryArchivePreview}"
+                                     CanRetry="True"
+                                     CanMigrateLegacyKey="False"
+                                     CanArchiveAndStartFresh="True"
+                                     IsSolid="{Binding IsSolidGlass}"
+                                     IsBusy="{Binding IsStartupRecoveryBusy}"
+                                     StatusMessage="{Binding StartupRecoveryStatusMessage}"
+                                     RetryCommand="{Binding RetryStartupRecoveryCommand}"
+                                     ArchiveAndStartFreshCommand="{Binding ArchiveAndStartFreshCommand}"
+                                     QuitCommand="{Binding QuitFromRecoveryCommand}">
+          <fw:InnvtStartupRecoveryHost.LogoContent>
+            <controls:RashtreeyaLogoSlot SlotSize="28" ShowBadgeContainer="True" />
+          </fw:InnvtStartupRecoveryHost.LogoContent>
+        </fw:InnvtStartupRecoveryHost>
+      </onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
 
-    <!-- Wave 33 Version-Gated "What's New" Overlay (shown once per version bump & re-openable from Settings) -->
-    <fw:InnvtWhatsNewDialog x:Name="WhatsNewOverlay"
-                            IsVisible="{Binding IsWhatsNewDialogOpen}"
-                            AppDisplayName="Rashtreeya"
-                            Release="{Binding ActiveWhatsNewRelease}"
-                            IsSolid="{Binding IsSolidGlass}"
-                            ContinueCommand="{Binding AcknowledgeWhatsNewCommand}"
-                            AutomationProperties.Name="What's New in Rashtreeya Overlay">
-      <fw:InnvtWhatsNewDialog.LogoContent>
-        <controls:RashtreeyaLogoSlot SlotSize="44" ShowBadgeContainer="True" />
-      </fw:InnvtWhatsNewDialog.LogoContent>
-    </fw:InnvtWhatsNewDialog>
+      <!-- Wave 33 Zero-Flash Persistent First-Run Onboarding Host (NEVER auto-dismisses!) -->
+      <onboarding:InnvtStartupGateOverlayHost.OnboardingContent>
+        <Grid x:Name="OnboardingGateOverlay"
+              AutomationProperties.Name="Rashtreeya First-Run Onboarding Flow">
+          <fw:InnvtOnboardingFlowHost x:Name="OnboardingFlowHost"
+                                      CurrentStep="{Binding ActiveOnboardingStep, Mode=TwoWay}"
+                                      AppDisplayName="Rashtreeya"
+                                      Headline="{Binding OnboardingHeadline}"
+                                      Subtitle="{Binding OnboardingSubtitle}"
+                                      StoryItems="{Binding OnboardingStoryItems}"
+                                      TermsSummary="{Binding OnboardingTermsSummary}"
+                                      FullAgreementText="{Binding OnboardingFullAgreementText}"
+                                      DetectedLocations="{Binding DetectedBackupLocations}"
+                                      SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
+                                      BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
+                                      SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
+                                      QuickStartTitle="Choose Your Civic Language"
+                                      QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
+                                      FinishButtonText="Enter Rashtreeya"
+                                      IsSolid="{Binding IsSolidGlass}"
+                                      CompleteCommand="{Binding CompleteOnboardingCommand}">
+            <fw:InnvtOnboardingFlowHost.LogoContent>
+              <controls:RashtreeyaLogoSlot SlotSize="56" ShowBadgeContainer="True" />
+            </fw:InnvtOnboardingFlowHost.LogoContent>
+            <fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+              <StackPanel Spacing="10">
+                <ItemsControl ItemsSource="{Binding AvailableLanguages}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Classes="subtle compact" Padding="10,6"
+                              Click="OnOnboardingLanguageChipClicked" Tag="{Binding Code}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding NativeName}" FontSize="12.5" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Civic Language: {0} · Country Pack: India Union &amp; States v1'}"
+                           FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+              </StackPanel>
+            </fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+          </fw:InnvtOnboardingFlowHost>
+        </Grid>
+      </onboarding:InnvtStartupGateOverlayHost.OnboardingContent>
+
+      <!-- Wave 33 Version-Gated "What's New" Overlay (shown once per version bump & re-openable from Settings) -->
+      <onboarding:InnvtStartupGateOverlayHost.WhatsNewContent>
+        <fw:InnvtWhatsNewDialog x:Name="WhatsNewOverlay"
+                                AppDisplayName="Rashtreeya"
+                                Release="{Binding ActiveWhatsNewRelease}"
+                                IsSolid="{Binding IsSolidGlass}"
+                                ContinueCommand="{Binding AcknowledgeWhatsNewCommand}"
+                                AutomationProperties.Name="What's New in Rashtreeya Overlay">
+          <fw:InnvtWhatsNewDialog.LogoContent>
+            <controls:RashtreeyaLogoSlot SlotSize="44" ShowBadgeContainer="True" />
+          </fw:InnvtWhatsNewDialog.LogoContent>
+        </fw:InnvtWhatsNewDialog>
+      </onboarding:InnvtStartupGateOverlayHost.WhatsNewContent>
+    </onboarding:InnvtStartupGateOverlayHost>
   </Grid>
 </UserControl>

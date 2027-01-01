@@ -6,6 +6,7 @@ using Avalonia.Styling;
 using Innvt.Framework.Abstractions.Lifecycle;
 using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.Avalonia.Controls;
+using Innvt.Framework.Avalonia.Controls.Onboarding;
 using Innvt.Framework.Core.Lifecycle;
 using Rashtreeya.Desktop;
 using Rashtreeya.UI.Controls;
@@ -267,12 +268,13 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.False(firstRunVm.IsWhatsNewDialogOpen);
                 }
 
-                // 2. State 2: Version bump 0.1.0 -> 0.2.0 shows What's New ONCE
+                // 2. State 2: Version bump 0.1.0 -> 0.2.0 shows What's New ONCE inside exclusive InnvtStartupGateOverlayHost
                 using (var upgradeVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.2.0"))
                 {
                     Assert.Equal(InnvtStartupRouteDecision.WhatsNewUpdate, upgradeVm.InitialStartupRoute);
+                    Assert.Equal(InnvtStartupStage.WhatsNew, upgradeVm.ActiveStartupStage);
                     Assert.False(upgradeVm.IsOnboardingGateActive);
-                    Assert.True(upgradeVm.IsWorkspaceShellVisible);
+                    Assert.False(upgradeVm.IsWorkspaceShellVisible);
                     Assert.True(upgradeVm.IsWhatsNewDialogOpen);
 
                     var upgradeView = new MainShellView { DataContext = upgradeVm };
@@ -285,6 +287,8 @@ public sealed class RashtreeyaSpatialShellTests
 
                     upgradeVm.AcknowledgeWhatsNewCommand.Execute(null);
                     Assert.False(upgradeVm.IsWhatsNewDialogOpen);
+                    Assert.Equal(InnvtStartupStage.Workspace, upgradeVm.ActiveStartupStage);
+                    Assert.True(upgradeVm.IsWorkspaceShellVisible);
                 }
 
                 // 3. State 3: Returning launch on 0.2.0 goes straight to WorkspaceReady (zero flash!) + Settings re-entry
@@ -325,6 +329,106 @@ public sealed class RashtreeyaSpatialShellTests
                 // 4. Apache-2.0 OpenSource fallback onboarding view constructs cleanly
                 var ossView = RashtreeyaOssOnboardingAdapter.CreateView();
                 Assert.NotNull(ossView);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempStateDir))
+                Directory.Delete(tempStateDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Wave34_CalmStartupRecovery_SingleSurface_NoJargon_ResetForFreshStart_And_Retina_Render()
+    {
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave34-{Guid.NewGuid():N}");
+        var vaultDir = Path.Combine(tempStateDir, "vault");
+        Directory.CreateDirectory(vaultDir);
+        var dummyDataFile = Path.Combine(vaultDir, "civic-vault.db");
+        File.WriteAllText(dummyDataFile, "corrupted-fixture");
+
+        try
+        {
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                // Pre-complete onboarding so ArchiveAndStartFresh proves ResetForFreshStart() clears state
+                using (var seedVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0"))
+                {
+                    seedVm.CompleteOnboardingCommand.Execute(
+                        new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
+                }
+
+                const string rawDiagnostics = "StartupException: SQLCipher page 1 header mismatch (code 26) at RashtreeyaVaultStore.InitializeAsync";
+                using var recoveryVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.ProfileCorruptOrLocked,
+                    rawDiagnostics,
+                    tempStateDir,
+                    "0.1.0");
+
+                // 1. Exclusive StartupRecovery stage active — zero workspace bleed or duplicate error surfaces
+                Assert.Equal(InnvtStartupStage.StartupRecovery, recoveryVm.ActiveStartupStage);
+                Assert.True(recoveryVm.IsStartupRecoveryActive);
+                Assert.False(recoveryVm.IsWorkspaceShellVisible);
+                Assert.False(recoveryVm.IsOnboardingGateActive);
+
+                // 2. Visible copy MUST be calm plain English with ZERO internal jargon
+                var visibleCopy = $"{recoveryVm.StartupRecoveryTitle} {recoveryVm.StartupRecoverySummary}";
+                foreach (var jargon in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception", "stacktrace" })
+                {
+                    Assert.DoesNotContain(jargon, visibleCopy, StringComparison.OrdinalIgnoreCase);
+                }
+                Assert.Contains("SQLCipher page 1 header mismatch", recoveryVm.StartupRecoveryDiagnostics, StringComparison.Ordinal);
+
+                // 3. Mandatory recovery cannot be dismissed via CloseActiveOverlayCommand
+                recoveryVm.CloseActiveOverlayCommand.Execute(null);
+                Assert.True(recoveryVm.IsStartupRecoveryActive);
+                Assert.Equal(InnvtStartupStage.StartupRecovery, recoveryVm.ActiveStartupStage);
+
+                var view = new MainShellView { DataContext = recoveryVm };
+                Assert.NotNull(view.StartupGateHost);
+                Assert.NotNull(view.RecoveryHost);
+                Assert.False(view.RecoveryHost.IsTechnicalDetailsExpanded);
+
+                // 4. Render Retina 2x Desktop & Mobile calm startup recovery captures for visual verification
+                using (var desktopRecoveryBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "11-desktop-wave34-startup-recovery-dark-2x.png")))
+                {
+                    Assert.Equal(2560, desktopRecoveryBmp.Width);
+                    Assert.Equal(1600, desktopRecoveryBmp.Height);
+                    AssertNonBlankVisual(desktopRecoveryBmp, "Desktop Dark Wave 34 Calm Startup Recovery");
+                }
+
+                recoveryVm.ShowSimulatedTrafficLights = false;
+                using (var mobileRecoveryBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 393, 852, ThemeVariant.Dark, Path.Combine(outDir, "12-mobile-wave34-startup-recovery-dark-2x.png")))
+                {
+                    Assert.Equal(786, mobileRecoveryBmp.Width);
+                    Assert.Equal(1704, mobileRecoveryBmp.Height);
+                    AssertNonBlankVisual(mobileRecoveryBmp, "Mobile 393x852 Dark Wave 34 Calm Startup Recovery");
+                }
+
+                // 5. Retry failure keeps recovery active with calm non-jargon status message
+                recoveryVm.StartupRetryHandler = () => false;
+                recoveryVm.RetryStartupRecoveryCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
+                Assert.True(recoveryVm.IsStartupRecoveryActive);
+                Assert.False(string.IsNullOrWhiteSpace(recoveryVm.StartupRecoveryStatusMessage));
+                Assert.DoesNotContain("sqlcipher", recoveryVm.StartupRecoveryStatusMessage, StringComparison.OrdinalIgnoreCase);
+
+                // 6. QuitFromRecoveryCommand invokes host shutdown cleanly
+                var shutdownRequested = false;
+                recoveryVm.RequestAppShutdown = () => shutdownRequested = true;
+                recoveryVm.QuitFromRecoveryCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
+                Assert.True(shutdownRequested);
+
+                // 7. ArchiveAndStartFresh moves local files to archive, calls ResetForFreshStart(), and enters FirstTimeOnboarding
+                recoveryVm.ArchiveAndStartFreshCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
+                Assert.False(recoveryVm.IsStartupRecoveryActive);
+                Assert.True(recoveryVm.IsOnboardingGateActive);
+                Assert.Equal(InnvtStartupStage.FirstTimeOnboarding, recoveryVm.ActiveStartupStage);
+                Assert.Equal(InnvtOnboardingStep.Welcome, recoveryVm.ActiveOnboardingStep);
+                Assert.False(File.Exists(dummyDataFile));
             });
         }
         finally

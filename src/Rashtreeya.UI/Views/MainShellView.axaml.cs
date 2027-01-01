@@ -10,6 +10,7 @@ using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Innvt.Framework.Avalonia.Controls;
+using Innvt.Framework.Avalonia.Controls.Onboarding;
 using Rashtreeya.UI.Controls;
 using Rashtreeya.UI.ViewModels;
 
@@ -58,6 +59,8 @@ public partial class MainShellView : UserControl
     }
 
     public InnvtSpatialShell Shell => SpatialShell;
+    public InnvtStartupGateOverlayHost StartupGateHost => StartupGateOverlayHost;
+    public InnvtStartupRecoveryHost RecoveryHost => StartupRecoveryHost;
     public InnvtOnboardingFlowHost OnboardingHost => OnboardingFlowHost;
     public InnvtWhatsNewDialog WhatsNewDialog => WhatsNewOverlay;
     public InnvtBackupPreferenceStep SettingsBackupStep => SettingsBackupPreferenceStep;
@@ -67,8 +70,8 @@ public partial class MainShellView : UserControl
         if (DataContext is not RashtreeyaShellViewModel vm)
             return;
 
-        // Mandatory first-run onboarding MUST NOT be bypassed by keyboard shortcuts or Escape.
-        if (vm.IsOnboardingGateActive && !vm.IsOnboardingReplayMode)
+        // Mandatory startup recovery or first-run onboarding MUST NOT be bypassed by keyboard shortcuts or Escape.
+        if (vm.IsStartupRecoveryActive || (vm.IsOnboardingGateActive && !vm.IsOnboardingReplayMode))
             return;
 
         if (e.Key == Key.Escape && vm.HasActiveOverlay)

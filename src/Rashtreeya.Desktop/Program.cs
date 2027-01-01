@@ -201,7 +201,18 @@ public sealed class RashtreeyaDesktopApp : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            _shellViewModel = RashtreeyaShellViewModel.CreateForLiveStartup();
+            try
+            {
+                _shellViewModel = RashtreeyaShellViewModel.CreateForLiveStartup();
+            }
+            catch (Exception ex)
+            {
+                _shellViewModel = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.ProfileCorruptOrLocked,
+                    $"{ex.GetType().Name}: {ex.Message}");
+            }
+
+            _shellViewModel.RequestAppShutdown = () => desktop.Shutdown(0);
             _mainWindow = new MainWindow(_shellViewModel);
             desktop.MainWindow = _mainWindow;
 

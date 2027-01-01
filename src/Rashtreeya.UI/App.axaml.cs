@@ -8,6 +8,7 @@ using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Innvt.Framework.Abstractions.Lifecycle;
 using Rashtreeya.UI.ViewModels;
 using Rashtreeya.UI.Views;
 
@@ -97,7 +98,18 @@ public sealed class RashtreeyaApp : Application
     {
         if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
         {
-            var vm = RashtreeyaShellViewModel.CreateForLiveStartup();
+            RashtreeyaShellViewModel vm;
+            try
+            {
+                vm = RashtreeyaShellViewModel.CreateForLiveStartup();
+            }
+            catch (Exception ex)
+            {
+                vm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.ProfileCorruptOrLocked,
+                    ex.ToString());
+            }
+
             vm.ShowSimulatedTrafficLights = false;
             MobileShellViewModel = vm;
             singleView.MainView = new MainShellView { DataContext = vm };

@@ -917,6 +917,92 @@ public sealed class CivicCoreAndVaultTests
         }
     }
 
+    [Fact]
+    public void Wave34_ResetForFreshStart_ArchiveRecovery_And_LegacyTermsGuard_Enforced_In_LocalSource_And_OpenSource()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave34-recovery-{Guid.NewGuid():N}");
+        var stateDir = Path.Combine(tempRoot, "state");
+        var ossStateDir = Path.Combine(tempRoot, "oss-state");
+        Directory.CreateDirectory(stateDir);
+        Directory.CreateDirectory(ossStateDir);
+
+        try
+        {
+            // 1. RequiresInitialTermsAcceptance blocks blank AND "legacy-*" markers in both LocalSource and OpenSource
+            Assert.True(RashtreeyaOnboardingCoordinator.RequiresInitialTermsAcceptance(null));
+            Assert.True(RashtreeyaOnboardingCoordinator.RequiresInitialTermsAcceptance(""));
+            Assert.True(RashtreeyaOnboardingCoordinator.RequiresInitialTermsAcceptance("legacy-v0"));
+            Assert.True(RashtreeyaOnboardingCoordinator.RequiresInitialTermsAcceptance("LEGACY-2025"));
+            Assert.False(RashtreeyaOnboardingCoordinator.RequiresInitialTermsAcceptance(RashtreeyaOnboardingCoordinator.RequiredTermsVersion));
+
+            Assert.True(InnvtContractOnboardingGate.RequiresInitialTermsAcceptance(null));
+            Assert.True(InnvtContractOnboardingGate.RequiresInitialTermsAcceptance("legacy-migrated"));
+            Assert.False(InnvtContractOnboardingGate.RequiresInitialTermsAcceptance(RashtreeyaOnboardingCoordinator.RequiredTermsVersion));
+
+            // 2. Legacy LocalSource profile with TermsAcceptedVersion="legacy-v0" MUST NOT bypass visual onboarding
+            var legacyStore = new InnvtOnboardingStateStore(stateDir);
+            legacyStore.Save(new InnvtOnboardingState
+            {
+                OnboardingCompleted = true,
+                TermsAcceptedVersion = "legacy-v0",
+                LastSeenAppVersion = "0.1.0",
+                BackupProvider = InnvtBackupProvider.LocalOnly,
+                BackupCadence = InnvtBackupCadence.Daily,
+            });
+            var legacyBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, legacyBoot.EvaluateStartupRoute("0.1.0"));
+
+            // 3. Complete onboarding, create local data file, then archive + ResetForFreshStart()
+            _ = legacyBoot.CompleteOnboarding("0.1.0", InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily);
+            Assert.Equal(InnvtStartupRouteDecision.WorkspaceReady, legacyBoot.EvaluateStartupRoute("0.1.0"));
+
+            var vaultDir = Path.Combine(stateDir, "vault");
+            Directory.CreateDirectory(vaultDir);
+            var dummyVaultPath = Path.Combine(vaultDir, "civic-vault.db");
+            File.WriteAllText(dummyVaultPath, "unreadable-local-vault-fixture");
+
+            var archiveDir = legacyBoot.ArchiveUnreadableLocalDataAndResetForFreshStart();
+            Assert.True(Directory.Exists(archiveDir), $"Expected recovery archive directory at {archiveDir}");
+            Assert.False(File.Exists(dummyVaultPath), "Unreadable local vault file should be moved out of active state directory.");
+            Assert.True(File.Exists(Path.Combine(archiveDir, "civic-vault.db")), "Moved file must be preserved intact in archive directory.");
+
+            // Fresh cold-start after ResetForFreshStart() MUST route back to FirstTimeOnboarding
+            var afterResetBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, afterResetBoot.EvaluateStartupRoute("0.1.0"));
+
+            // 4. OpenSource Apache-2.0 contract gate: legacy-* guard + ResetForFreshStart()
+            var ossStore = new FileInnvtContractOnboardingStore(ossStateDir);
+            var ossGate = new InnvtContractOnboardingGate(ossStore);
+            ossStore.Save(new InnvtContractOnboardingState(
+                HasCompletedOnboarding: true,
+                AcceptedTermsVersion: "legacy-v0",
+                LastSeenAppVersion: "0.1.0",
+                SelectedBackupProvider: InnvtContractBackupProvider.LocalOnly,
+                BackupCadence: InnvtContractBackupCadence.Daily,
+                CustomBackupDirectory: null,
+                UpdatedAtUtc: DateTimeOffset.UtcNow));
+            Assert.Equal(InnvtContractStartupRoute.FirstTimeOnboarding, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+
+            ossStore.Save(new InnvtContractOnboardingState(
+                HasCompletedOnboarding: true,
+                AcceptedTermsVersion: RashtreeyaOnboardingCoordinator.RequiredTermsVersion,
+                LastSeenAppVersion: "0.1.0",
+                SelectedBackupProvider: InnvtContractBackupProvider.LocalOnly,
+                BackupCadence: InnvtContractBackupCadence.Daily,
+                CustomBackupDirectory: null,
+                UpdatedAtUtc: DateTimeOffset.UtcNow));
+            Assert.Equal(InnvtContractStartupRoute.WorkspaceReady, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+
+            ossGate.ResetForFreshStart();
+            Assert.Equal(InnvtContractStartupRoute.FirstTimeOnboarding, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class ThrowingOfflineHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
