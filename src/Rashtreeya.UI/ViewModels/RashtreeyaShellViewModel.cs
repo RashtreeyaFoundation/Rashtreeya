@@ -53,6 +53,10 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit.";
     [ObservableProperty] private string _startupRecoveryDiagnostics = string.Empty;
     [ObservableProperty] private string _startupRecoveryArchivePreview = string.Empty;
+    [ObservableProperty] private bool _canRetryStartupRecovery = true;
+    [ObservableProperty] private bool _canRestoreFromBackup;
+    [ObservableProperty] private string? _startupRecoveryBackupSummary;
+    [ObservableProperty] private bool _canArchiveAndStartFresh = true;
     [ObservableProperty] private bool _isStartupRecoveryBusy;
     [ObservableProperty] private string? _startupRecoveryStatusMessage;
 
@@ -171,6 +175,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public bool IsWorkspaceShellVisible => ActiveStartupStage == InnvtStartupStage.Workspace;
     public bool HasBackupValidationError => !string.IsNullOrWhiteSpace(BackupSettingsValidationError);
     public Func<bool>? StartupRetryHandler { get; set; }
+    public Func<bool>? StartupRestoreFromBackupHandler { get; set; }
     public Action? RequestAppShutdown { get; set; }
 
     public string ActiveBackupSummaryText =>
@@ -273,7 +278,8 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         InnvtStartupRecoveryReason reason,
         string technicalDiagnostics,
         string? stateDirectory = null,
-        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion)
+        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion,
+        string? backupSummaryPreview = null)
     {
         RashtreeyaOnboardingCoordinator coordinator;
         try
@@ -286,33 +292,122 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         }
 
         var vm = new RashtreeyaShellViewModel(coordinator, currentAppVersion);
-        vm.EnterStartupRecovery(reason, technicalDiagnostics);
+        vm.EnterStartupRecovery(reason, technicalDiagnostics, backupSummaryPreview: backupSummaryPreview);
         return vm;
     }
 
     /// <summary>
-    /// Transitions the exclusive full-window startup gate into Framework Wave 34's calm single-surface
-    /// <see cref="InnvtStartupRecoveryHost"/> with plain-English copy and collapsed technical diagnostics.
+    /// Transitions the exclusive full-window startup gate into Framework Wave 35's calm single-surface
+    /// <see cref="InnvtStartupRecoveryHost"/> with plain-English copy, optional <c>Restore from Backup</c>
+    /// priority, <c>DowngradeRequired</c> safety guard (hiding Archive &amp; Start Fresh), and collapsed diagnostics.
     /// </summary>
     public void EnterStartupRecovery(
         InnvtStartupRecoveryReason reason,
         string technicalDiagnostics,
         string? calmTitle = null,
-        string? calmSummary = null)
+        string? calmSummary = null,
+        string? backupSummaryPreview = null)
     {
         CloseNonBlockingModals();
         StartupRecoveryReason = reason;
-        StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
-            ? "We couldn't open your saved workspace"
-            : calmTitle.Trim();
-        StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
-            ? "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit."
-            : calmSummary.Trim();
+
+        var discoveredBackup = string.IsNullOrWhiteSpace(backupSummaryPreview)
+            ? _onboarding.DiscoverLatestEncryptedBackupSummary().CalmPreviewSummary
+            : backupSummaryPreview.Trim();
+
+        if (reason == InnvtStartupRecoveryReason.DowngradeRequired)
+        {
+            CanRetryStartupRecovery = false;
+            CanRestoreFromBackup = false;
+            CanArchiveAndStartFresh = false;
+            StartupRecoveryBackupSummary = null;
+            StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
+                ? "Update Rashtreeya to open this workspace"
+                : calmTitle.Trim();
+            StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
+                ? "This local data was saved by a newer version of Rashtreeya. Your files are safe and untouched — install the latest version to continue without losing any data."
+                : calmSummary.Trim();
+        }
+        else if (reason == InnvtStartupRecoveryReason.MigrationFailedRestored)
+        {
+            var hasBackup = !string.IsNullOrWhiteSpace(discoveredBackup);
+            CanRetryStartupRecovery = true;
+            CanRestoreFromBackup = hasBackup;
+            CanArchiveAndStartFresh = true;
+            StartupRecoveryBackupSummary = hasBackup ? discoveredBackup : null;
+            StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
+                ? "Update paused — your Rashtreeya data is safe"
+                : calmTitle.Trim();
+            StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
+                ? "A workspace update could not finish cleanly, so Rashtreeya automatically restored your pre-update copy with zero data loss. You can try again or inspect technical details."
+                : calmSummary.Trim();
+        }
+        else if (reason == InnvtStartupRecoveryReason.BackupAvailable)
+        {
+            var resolvedPreview = string.IsNullOrWhiteSpace(discoveredBackup)
+                ? "This Device (Local) · Encrypted backup ready"
+                : discoveredBackup;
+            CanRetryStartupRecovery = true;
+            CanRestoreFromBackup = true;
+            CanArchiveAndStartFresh = true;
+            StartupRecoveryBackupSummary = resolvedPreview;
+            StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
+                ? "Restore your Rashtreeya workspace"
+                : calmTitle.Trim();
+            StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
+                ? "Your saved workspace couldn't be opened, but an encrypted backup is ready to restore. Your files remain safe and unchanged."
+                : calmSummary.Trim();
+        }
+        else
+        {
+            var hasBackup = !string.IsNullOrWhiteSpace(discoveredBackup);
+            CanRetryStartupRecovery = true;
+            CanRestoreFromBackup = hasBackup;
+            CanArchiveAndStartFresh = true;
+            StartupRecoveryBackupSummary = hasBackup ? discoveredBackup : null;
+            StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
+                ? "We couldn't open your saved workspace"
+                : calmTitle.Trim();
+            StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
+                ? (hasBackup
+                    ? "Your saved files on this device haven't been changed. You can restore from your latest encrypted backup, try again, safely move them to an archive folder to start fresh, or quit."
+                    : "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit.")
+                : calmSummary.Trim();
+        }
+
         StartupRecoveryDiagnostics = technicalDiagnostics?.Trim() ?? string.Empty;
         StartupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
         StartupRecoveryStatusMessage = null;
         IsStartupRecoveryBusy = false;
         IsStartupRecoveryActive = true;
+    }
+
+    [RelayCommand]
+    private void RestoreFromBackup(InnvtStartupRecoveryReason? reason)
+    {
+        _ = reason;
+        IsStartupRecoveryBusy = true;
+        try
+        {
+            var restored = StartupRestoreFromBackupHandler?.Invoke() ?? false;
+            if (!restored)
+            {
+                StartupRecoveryStatusMessage =
+                    "We couldn't restore from that backup automatically. Verify your backup folder is accessible, try again, or quit.";
+                return;
+            }
+
+            StartupRecoveryStatusMessage = null;
+            IsStartupRecoveryActive = false;
+            InitialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
+            IsOnboardingGateActive = InitialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
+            IsWhatsNewDialogOpen = InitialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
+            RefreshOnboardingDisplayBindings();
+        }
+        finally
+        {
+            IsStartupRecoveryBusy = false;
+        }
     }
 
     [RelayCommand]

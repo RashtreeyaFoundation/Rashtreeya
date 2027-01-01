@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using Innvt.Framework.Abstractions.Lifecycle;
 using Innvt.Framework.Abstractions.Onboarding;
+using Innvt.Framework.Abstractions.Security;
 using Innvt.Framework.Avalonia.Controls;
 using Innvt.Framework.Avalonia.Controls.Onboarding;
 using Innvt.Framework.Core.Lifecycle;
+using Innvt.Framework.Profile.Desktop.Security;
 using Rashtreeya.Desktop;
 using Rashtreeya.UI.Controls;
 using Rashtreeya.UI.ViewModels;
@@ -429,6 +434,152 @@ public sealed class RashtreeyaSpatialShellTests
                 Assert.Equal(InnvtStartupStage.FirstTimeOnboarding, recoveryVm.ActiveStartupStage);
                 Assert.Equal(InnvtOnboardingStep.Welcome, recoveryVm.ActiveOnboardingStep);
                 Assert.False(File.Exists(dummyDataFile));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempStateDir))
+                Directory.Delete(tempStateDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Wave35_CalmRecovery_RestoreFromBackup_DowngradeRequired_And_InnvtSecureStorage_Render_Retina_2x()
+    {
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave35-{Guid.NewGuid():N}");
+        var backupDir = Path.Combine(tempStateDir, "vault", "backups");
+        var secureDir = Path.Combine(tempStateDir, "secure-custody");
+        Directory.CreateDirectory(backupDir);
+        Directory.CreateDirectory(secureDir);
+
+        // Seed a realistic encrypted backup file so auto-discovery populates BackupSummaryPreview
+        File.WriteAllText(Path.Combine(backupDir, "rashtreeya-bk-20270101.innvtke1.json"), "{\"schema\":\"rashtreeya.pqc-backup.v1\"}");
+
+        try
+        {
+            // 1. Verify InnvtSecureStorage continuity across instances (Profile.Desktop Wave 35 custody wrapper)
+            var identity = new InnvtAppIdentity("rashtreeya", "Rashtreeya", "com.rashtreeya.app");
+            var storageOpts = new InnvtSecureStorageOptions(
+                identity,
+                secureDir,
+                AllowPosixFallbackWhenDesktopKeyringUnavailable: true);
+            using (var storage1 = InnvtSecureStorage.Create(storageOpts))
+            {
+                await storage1.SetAsync("civic-vault-continuity-check", "cnsa2-ready-2027");
+                Assert.Equal(MasterKeyCustodyStatus.Success, storage1.LastCustodyStatus);
+            }
+
+            using (var storage2 = InnvtSecureStorage.Create(storageOpts))
+            {
+                var loaded = await storage2.GetAsync("civic-vault-continuity-check");
+                Assert.Equal("cnsa2-ready-2027", loaded);
+                Assert.Equal(MasterKeyCustodyStatus.Success, storage2.LastCustodyStatus);
+            }
+
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                using (var seedVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0"))
+                {
+                    seedVm.CompleteOnboardingCommand.Execute(
+                        new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
+                }
+
+                // 2. BackupAvailable calm hierarchy: Restore from Backup promoted primary, Archive stays calm secondary!
+                using (var backupVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.BackupAvailable,
+                    "SQLCipher header checksum mismatch; encrypted backup discovered.",
+                    tempStateDir,
+                    "0.1.0"))
+                {
+                    Assert.Equal(InnvtStartupStage.StartupRecovery, backupVm.ActiveStartupStage);
+                    Assert.True(backupVm.CanRestoreFromBackup);
+                    Assert.True(backupVm.CanRetryStartupRecovery);
+                    Assert.True(backupVm.CanArchiveAndStartFresh);
+                    Assert.False(string.IsNullOrWhiteSpace(backupVm.StartupRecoveryBackupSummary));
+                    Assert.Contains("This Device (Local)", backupVm.StartupRecoveryBackupSummary, StringComparison.Ordinal);
+
+                    var visibleCopy = $"{backupVm.StartupRecoveryTitle} {backupVm.StartupRecoverySummary} {backupVm.StartupRecoveryBackupSummary}";
+                    foreach (var jargon in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception" })
+                        Assert.DoesNotContain(jargon, visibleCopy, StringComparison.OrdinalIgnoreCase);
+
+                    var view = new MainShellView { DataContext = backupVm };
+                    using (var desktopBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "13-desktop-wave35-recovery-restore-backup-dark-2x.png")))
+                    {
+                        Assert.Equal(2560, desktopBmp.Width);
+                        AssertNonBlankVisual(desktopBmp, "Desktop Dark Wave 35 Restore from Backup Recovery");
+                    }
+
+                    // Verify Wave 35 calm button classes: Restore is primary, resting Archive is calm secondary (NOT destructive)
+                    var buttons = view.RecoveryHost.GetLogicalDescendants().OfType<Button>().ToList();
+                    var restoreBtn = Assert.Single(buttons, b => b.Name == "PART_RestoreBackupButton");
+                    var archiveBtn = Assert.Single(buttons, b => b.Name == "PART_ArchiveButton");
+                    Assert.True(restoreBtn.IsVisible);
+                    Assert.Contains("primary", restoreBtn.Classes);
+                    Assert.Contains("secondary", archiveBtn.Classes);
+                    Assert.DoesNotContain("destructive", archiveBtn.Classes);
+
+                    backupVm.ShowSimulatedTrafficLights = false;
+                    using (var mobileBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        view, 393, 852, ThemeVariant.Dark, Path.Combine(outDir, "14-mobile-wave35-recovery-restore-backup-dark-2x.png")))
+                    {
+                        Assert.Equal(786, mobileBmp.Width);
+                        AssertNonBlankVisual(mobileBmp, "Mobile Dark Wave 35 Restore from Backup Recovery");
+                    }
+
+                    // RestoreFromBackupCommand failure shows calm status, success returns cleanly to workspace
+                    backupVm.StartupRestoreFromBackupHandler = () => false;
+                    backupVm.RestoreFromBackupCommand.Execute(InnvtStartupRecoveryReason.BackupAvailable);
+                    Assert.True(backupVm.IsStartupRecoveryActive);
+                    Assert.False(string.IsNullOrWhiteSpace(backupVm.StartupRecoveryStatusMessage));
+
+                    backupVm.StartupRestoreFromBackupHandler = () => true;
+                    backupVm.RestoreFromBackupCommand.Execute(InnvtStartupRecoveryReason.BackupAvailable);
+                    Assert.False(backupVm.IsStartupRecoveryActive);
+                    Assert.Equal(InnvtStartupStage.Workspace, backupVm.ActiveStartupStage);
+                }
+
+                // 3. DowngradeRequired: Archive & Start Fresh AND Retry MUST be hidden/deferred; Quit stays responsive
+                using (var downgradeVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.DowngradeRequired,
+                    "Database schema v99 is newer than max supported v2 in com.rashtreeya.app.",
+                    tempStateDir,
+                    "0.1.0"))
+                {
+                    Assert.Equal(InnvtStartupStage.StartupRecovery, downgradeVm.ActiveStartupStage);
+                    Assert.False(downgradeVm.CanRetryStartupRecovery);
+                    Assert.False(downgradeVm.CanRestoreFromBackup);
+                    Assert.False(downgradeVm.CanArchiveAndStartFresh);
+                    Assert.Contains("Update Rashtreeya", downgradeVm.StartupRecoveryTitle, StringComparison.Ordinal);
+
+                    var view = new MainShellView { DataContext = downgradeVm };
+                    using (var downgradeBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                        view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "15-desktop-wave35-recovery-downgrade-dark-2x.png")))
+                    {
+                        Assert.Equal(2560, downgradeBmp.Width);
+                        AssertNonBlankVisual(downgradeBmp, "Desktop Dark Wave 35 Downgrade Protection Recovery");
+                    }
+
+                    var buttons = view.RecoveryHost.GetLogicalDescendants().OfType<Button>().ToList();
+                    Assert.False(Assert.Single(buttons, b => b.Name == "PART_ArchiveButton").IsVisible);
+                    Assert.False(Assert.Single(buttons, b => b.Name == "PART_RetryButton").IsVisible);
+                    Assert.True(Assert.Single(buttons, b => b.Name == "PART_QuitButton").IsVisible);
+                }
+
+                // 4. MigrationFailedRestored calm reassurance state
+                using (var restoredVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.MigrationFailedRestored,
+                    "Migration v3 failed; pre-update snapshot automatically restored.",
+                    tempStateDir,
+                    "0.1.0"))
+                {
+                    Assert.Contains("Update paused", restoredVm.StartupRecoveryTitle, StringComparison.Ordinal);
+                    Assert.Contains("zero data loss", restoredVm.StartupRecoverySummary, StringComparison.OrdinalIgnoreCase);
+                    Assert.True(restoredVm.CanRetryStartupRecovery);
+                    Assert.True(restoredVm.CanArchiveAndStartFresh);
+                }
             });
         }
         finally

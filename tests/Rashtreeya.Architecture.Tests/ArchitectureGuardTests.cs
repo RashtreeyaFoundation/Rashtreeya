@@ -74,15 +74,30 @@ public sealed class ArchitectureGuardTests
         Assert.Contains("<fw:InnvtSpatialShell", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("<onboarding:InnvtStartupGateOverlayHost", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("<fw:InnvtStartupRecoveryHost", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("CanRestoreFromBackup=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("BackupSummaryPreview=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("RestoreFromBackupCommand=", mainShellAxaml, StringComparison.Ordinal);
 
         var coordinatorCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Onboarding", "RashtreeyaOnboardingCoordinator.cs"));
         Assert.Contains("ResetForFreshStart", coordinatorCs, StringComparison.Ordinal);
         Assert.Contains("RequiresInitialTermsAcceptance", coordinatorCs, StringComparison.Ordinal);
+        Assert.Contains("DiscoverLatestEncryptedBackupSummary", coordinatorCs, StringComparison.Ordinal);
+
+        var vaultStoreCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Storage", "RashtreeyaVaultStore.cs"));
+        Assert.Contains("InnvtDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);
+        Assert.Contains("InnvtContractDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);
+        Assert.Contains("InnvtDatabaseRekeyCoordinator", vaultStoreCs, StringComparison.Ordinal);
+
+        var globalJson = File.ReadAllText(Path.Combine(appRoot, "global.json"));
+        Assert.Contains("\"10.0.405\"", globalJson, StringComparison.Ordinal);
+        Assert.Contains("\"10.0.405.2\"", globalJson, StringComparison.Ordinal);
 
         var desktopProgram = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "Program.cs"));
         var mobileAppCs = File.ReadAllText(Path.Combine(uiRoot, "App.axaml.cs"));
         Assert.Contains("CreateForStartupRecovery", desktopProgram, StringComparison.Ordinal);
         Assert.Contains("CreateForStartupRecovery", mobileAppCs, StringComparison.Ordinal);
+        Assert.Contains("RashtreeyaVaultMigrationException", desktopProgram, StringComparison.Ordinal);
+        Assert.Contains("RashtreeyaVaultMigrationException", mobileAppCs, StringComparison.Ordinal);
 
         // Zero local forks of InnvtSpatialShell anywhere under src/
         var shellForks = Directory.EnumerateFiles(Path.Combine(appRoot, "src"), "*SpatialShell*.cs", SearchOption.AllDirectories)

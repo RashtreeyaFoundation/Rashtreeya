@@ -2,10 +2,14 @@
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using Innvt.Framework.Abstractions.Lifecycle;
 using Innvt.Framework.Abstractions.Onboarding;
+using Innvt.Framework.Abstractions.Security;
 using Innvt.Framework.AI.Abstractions;
 using Innvt.Framework.Contracts.Onboarding;
 using Innvt.Framework.Core.Onboarding;
+using Innvt.Framework.Core.Protection;
 using Microsoft.Data.Sqlite;
 using Rashtreeya.Core.Domain;
 using Rashtreeya.Core.Services;
@@ -1000,6 +1004,272 @@ public sealed class CivicCoreAndVaultTests
         {
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Wave35_ZeroLossSqlCipherMigrations_SnapshotRetention_RollbackRestore_DowngradeProtection_Rekey_And_OpenSourceContract_Work()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave35-mig-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+
+        try
+        {
+            RashtreeyaSqlCipherRuntime.EnsureInitialized();
+            var dbPath = Path.Combine(tempRoot, "civic-vault.db");
+            var snapDir = Path.Combine(tempRoot, "migration-snapshots");
+            const string initialPass = "wave35-initial-passphrase-2027";
+            var initialHex = Convert.ToHexString(RashtreeyaVaultStore.DeriveVaultKeyBytes(initialPass));
+
+            // 1. Seed a legacy pre-Wave-35 v1 SQLCipher vault (PRAGMA user_version = 0, civic_policies exists, no ledger)
+            var csb = new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false };
+            await using (var seedConn = new SqliteConnection(csb.ToString()))
+            {
+                await seedConn.OpenAsync(ct);
+                await using var keyCmd = seedConn.CreateCommand();
+                keyCmd.CommandText = $"PRAGMA key = \"x'{initialHex}'\"; PRAGMA journal_mode = WAL;";
+                await keyCmd.ExecuteNonQueryAsync(ct);
+
+                await using var ddlCmd = seedConn.CreateCommand();
+                ddlCmd.CommandText = RashtreeyaVaultStore.CanonicalMigrations[0].SqlScript;
+                await ddlCmd.ExecuteNonQueryAsync(ct);
+
+                await using var insCmd = seedConn.CreateCommand();
+                insCmd.CommandText = """
+                    INSERT INTO civic_policies (document_id, title, language_code, country_pack_id, updated_at_utc, payload_json)
+                    VALUES ('legacy-bill-1', 'Legacy v1 Civic Bill', 'en-IN', 'IN', '2026-12-30T00:00:00Z', '{}');
+                    """;
+                await insCmd.ExecuteNonQueryAsync(ct);
+            }
+            SqliteConnection.ClearAllPools();
+
+            // 2. Run Wave 35 zero-loss migration v1 -> v2 (WAL checkpoint + pre/post integrity + SHA-384 snapshot)
+            var vault = new RashtreeyaVaultStore(dbPath, initialPass, appVersion: "0.1.0", snapshotDirectory: snapDir);
+            var upgradeReport = await vault.InitializeWithMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.Migrated, upgradeReport.Outcome);
+            Assert.Equal(1, upgradeReport.InitialSchemaVersion);
+            Assert.Equal(2, upgradeReport.FinalSchemaVersion);
+            Assert.Equal(new[] { 2 }, upgradeReport.AppliedVersions);
+            Assert.True(upgradeReport.IntegrityCheckPassed);
+            Assert.False(upgradeReport.RestoredFromSnapshot);
+            Assert.False(string.IsNullOrWhiteSpace(upgradeReport.PreMigrationSnapshotPath));
+            Assert.True(File.Exists(upgradeReport.PreMigrationSnapshotPath));
+            Assert.Equal(96, upgradeReport.PreMigrationSnapshotSha384?.Length);
+
+            // Second run is strictly idempotent UpToDate
+            var repeatReport = await vault.InitializeWithMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.UpToDate, repeatReport.Outcome);
+            Assert.Equal(2, repeatReport.FinalSchemaVersion);
+
+            // Persist a real policy after v2 upgrade
+            var engine = new CivicAnalysisEngine();
+            var savedPolicy = engine.DeconstructPolicyOffline(
+                "wave35-bill-2",
+                "Wave 35 Zero-Loss Continuity Bill, 2027",
+                CivicSampleCorpus.SampleFinanceBillRawText,
+                "egazette.gov.in · Bill 35 of 2027");
+            await vault.UpsertPolicyAsync(savedPolicy, ct);
+
+            // 3. Failing v3 migration rolls back and automatically restores pre-v3 snapshot -> MigrationFailedRestored
+            var brokenSteps = RashtreeyaVaultStore.CanonicalMigrations.Concat(
+            [
+                new RashtreeyaSqlMigrationStep(
+                    3,
+                    "003_simulated_broken_upgrade",
+                    "Intentionally fails mid-upgrade to verify atomic snapshot restoration.",
+                    "CREATE TABLE temp_partial_v3 (id INTEGER PRIMARY KEY); THIS IS INVALID SQL SYNTAX;"),
+            ]).ToArray();
+
+            var failedEx = await Assert.ThrowsAsync<RashtreeyaVaultMigrationException>(() =>
+                vault.InitializeWithMigrationsAsync(brokenSteps, ct));
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.RestoredPreMigrationSnapshotAfterFailure, failedEx.Report.Outcome);
+            Assert.Equal(InnvtStartupRecoveryReason.MigrationFailedRestored, failedEx.RecoveryReason);
+            Assert.True(failedEx.Report.RestoredFromSnapshot);
+            Assert.True(failedEx.Report.IntegrityCheckPassed);
+
+            // Re-open vault cleanly -> zero data loss!
+            var recoveredVault = new RashtreeyaVaultStore(dbPath, initialPass, appVersion: "0.1.0", snapshotDirectory: snapDir);
+            var loadedAfterRestore = await recoveredVault.GetPolicyAsync("wave35-bill-2", ct);
+            Assert.NotNull(loadedAfterRestore);
+            Assert.Equal(savedPolicy.Title, loadedAfterRestore.Title);
+
+            // 4. Protected SQLCipher Rekey (InnvtDatabaseRekeyCoordinator) + verify retention cap <= 3 snapshots
+            const string rotatedPass = "wave35-rotated-passphrase-2027";
+            var rekeyReport = await recoveredVault.RekeyWithSnapshotProtectionAsync(rotatedPass, ct);
+            Assert.True(rekeyReport.IntegrityCheckPassed);
+            Assert.False(rekeyReport.RestoredFromSnapshot);
+
+            var oldPassVault = new RashtreeyaVaultStore(dbPath, initialPass);
+            await Assert.ThrowsAsync<SqliteException>(() => oldPassVault.GetPolicyAsync("wave35-bill-2", ct));
+
+            var rotatedVault = new RashtreeyaVaultStore(dbPath, rotatedPass, appVersion: "0.1.0", snapshotDirectory: snapDir);
+            Assert.Equal(savedPolicy.Title, (await rotatedVault.GetPolicyAsync("wave35-bill-2", ct))?.Title);
+
+            // Trigger 2 extra protected rekeys to prove rolling retention prunes to max 3 snapshots
+            await rotatedVault.RekeyWithSnapshotProtectionAsync("wave35-rotated-pass-3", ct);
+            await rotatedVault.RekeyWithSnapshotProtectionAsync("wave35-rotated-pass-4", ct);
+            var retainedManifests = Directory.GetFiles(snapDir, "*.sha384.json", SearchOption.TopDirectoryOnly);
+            Assert.InRange(retainedManifests.Length, 1, 3);
+
+            // 5. Downgrade Protection: newer schema v99 MUST fail closed with DowngradeRequired & zero disk mutation
+            var futureDbPath = Path.Combine(tempRoot, "future-v99-vault.db");
+            File.Copy(dbPath, futureDbPath, overwrite: true);
+            var pass4Hex = Convert.ToHexString(RashtreeyaVaultStore.DeriveVaultKeyBytes("wave35-rotated-pass-4"));
+            await using (var futureConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = futureDbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString()))
+            {
+                await futureConn.OpenAsync(ct);
+                await using var cmd = futureConn.CreateCommand();
+                cmd.CommandText = $"PRAGMA key = \"x'{pass4Hex}'\"; INSERT INTO _innvt_schema_migrations (version, name, checksum_sha384, app_version, applied_utc) VALUES (99, '099_future', 'legacy-baseline-v99', '9.9.0', '2029-01-01T00:00:00Z'); PRAGMA user_version = 99;";
+                await cmd.ExecuteNonQueryAsync(ct);
+            }
+            SqliteConnection.ClearAllPools();
+            var futureHashBefore = Convert.ToHexString(SHA384.HashData(await File.ReadAllBytesAsync(futureDbPath, ct)));
+
+            var downgradeVault = new RashtreeyaVaultStore(futureDbPath, "wave35-rotated-pass-4");
+            var downgradeEx = await Assert.ThrowsAsync<RashtreeyaVaultMigrationException>(() => downgradeVault.InitializeAsync(ct));
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.DowngradeDetected, downgradeEx.Report.Outcome);
+            Assert.Equal(InnvtStartupRecoveryReason.DowngradeRequired, downgradeEx.RecoveryReason);
+            Assert.Equal(99, downgradeEx.Report.InitialSchemaVersion);
+            Assert.Equal(futureHashBefore, Convert.ToHexString(SHA384.HashData(await File.ReadAllBytesAsync(futureDbPath, ct))));
+
+            // 6. Apache-2.0 OpenSource Contract Runner parity (forward upgrade + rollback restore + downgrade protection)
+            var ossDbPath = Path.Combine(tempRoot, "oss-contract-vault.db");
+            var ossSnapDir = Path.Combine(tempRoot, "oss-snapshots");
+            var ossVault = new RashtreeyaVaultStore(ossDbPath, "oss-passphrase-2027", appVersion: "0.1.0", snapshotDirectory: ossSnapDir);
+            var ossReport = await ossVault.RunOpenSourceContractMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.Migrated, ossReport.Outcome);
+            Assert.Equal(2, ossReport.FinalSchemaVersion);
+            Assert.True(ossReport.IntegrityCheckPassed);
+
+            var ossFailReport = await ossVault.RunOpenSourceContractMigrationsAsync(brokenSteps, ct);
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.RestoredPreMigrationSnapshotAfterFailure, ossFailReport.Outcome);
+            Assert.True(ossFailReport.RestoredFromSnapshot);
+
+            var ossDowngradeVault = new RashtreeyaVaultStore(futureDbPath, "wave35-rotated-pass-4");
+            var ossDowngradeReport = await ossDowngradeVault.RunOpenSourceContractMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
+            Assert.Equal(RashtreeyaVaultMigrationOutcome.DowngradeDetected, ossDowngradeReport.Outcome);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Wave35_KeyCustodyContinuity_Upgrades_Local0600_To_OsKeychain_Without_Vault_Breakage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave35-custody-{Guid.NewGuid():N}");
+        var vaultDir = Path.Combine(tempRoot, "custody");
+        Directory.CreateDirectory(vaultDir);
+
+        try
+        {
+            var identity = new InnvtAppIdentity("rashtreeya", "Rashtreeya", "com.rashtreeya.app");
+            const string account = "civic-vault-master";
+            var dbPath = Path.Combine(tempRoot, "custody-vault.db");
+
+            // 1. Ad-hoc build creates local 0600 Master KEK & encrypts Rashtreeya SQLCipher vault
+            var legacyLocal = new Local0600MasterKeyProvider(vaultDir, InnvtSecureStorageCustodyMode.MacOsAdHocLocal0600);
+            string initialKeyHex;
+            using (var created = legacyLocal.GetOrCreateMasterKey(identity, account))
+            {
+                Assert.True(created.IsSucceeded);
+                Assert.True(legacyLocal.HasPersistedKey);
+                var raw = new byte[MasterKeyOutcome.ExpectedMasterKeyBytes];
+                created.CopyKeyTo(raw);
+                initialKeyHex = Convert.ToHexString(raw);
+                CryptographicOperations.ZeroMemory(raw);
+            }
+
+            var initialVault = new RashtreeyaVaultStore(dbPath, initialKeyHex);
+            await initialVault.InitializeAsync(ct);
+            var policy = new CivicAnalysisEngine().DeconstructPolicyOffline(
+                "custody-bill-1", "Key Custody Continuity Bill, 2027", CivicSampleCorpus.SampleFinanceBillRawText, "egazette.gov.in");
+            await initialVault.UpsertPolicyAsync(policy, ct);
+
+            // 2. If OS Keychain transfer fails (e.g., Unavailable), legacy 0600 key MUST stay untouched!
+            var osProvider = new InMemoryTransferKeyProvider { ForcedFailure = MasterKeyCustodyStatus.Unavailable };
+            var upgrading = new CustodyUpgradeMasterKeyProvider(osProvider, legacyLocal, vaultDir);
+            using (var failedRead = upgrading.TryReadMasterKey(identity, account))
+            {
+                Assert.False(failedRead.IsSucceeded);
+                Assert.Equal(MasterKeyCustodyStatus.Unavailable, failedRead.Status);
+            }
+            Assert.True(legacyLocal.HasPersistedKey, "Legacy 0600 key must NEVER be deleted when OS promotion fails.");
+
+            // 3. Developer ID Team-ID update succeeds: atomically transfers exact KEK, writes marker, scrubs legacy 0600 file
+            osProvider.ForcedFailure = null;
+            string promotedKeyHex;
+            using (var promoted = upgrading.TryReadMasterKey(identity, account))
+            {
+                Assert.True(promoted.IsSucceeded);
+                Assert.Equal(InnvtSecureStorageCustodyMode.MacOsDataProtectionKeychain, promoted.CustodyMode);
+                var raw = new byte[MasterKeyOutcome.ExpectedMasterKeyBytes];
+                promoted.CopyKeyTo(raw);
+                promotedKeyHex = Convert.ToHexString(raw);
+                CryptographicOperations.ZeroMemory(raw);
+            }
+
+            Assert.Equal(initialKeyHex, promotedKeyHex);
+            Assert.False(legacyLocal.HasPersistedKey, "Legacy 0600 key file should be zeroed & removed after verified OS promotion.");
+            Assert.True(File.Exists(Path.Combine(vaultDir, CustodyUpgradeMasterKeyProvider.UpgradeMarkerFileName)));
+
+            // 4. Existing SQLCipher vault opens seamlessly with promoted OS KEK — ZERO data loss!
+            var reopenedVault = new RashtreeyaVaultStore(dbPath, promotedKeyHex);
+            var loaded = await reopenedVault.GetPolicyAsync("custody-bill-1", ct);
+            Assert.NotNull(loaded);
+            Assert.Equal(policy.Title, loaded.Title);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class InMemoryTransferKeyProvider : ICustodyTransferMasterKeyProvider
+    {
+        private readonly Dictionary<string, byte[]> _store = new(StringComparer.Ordinal);
+        public MasterKeyCustodyStatus? ForcedFailure { get; set; }
+        public InnvtSecureStorageCustodyMode CustodyMode => InnvtSecureStorageCustodyMode.MacOsDataProtectionKeychain;
+
+        public MasterKeyOutcome GetOrCreateMasterKey(InnvtAppIdentity identity, string accountName)
+        {
+            var existing = TryReadMasterKey(identity, accountName);
+            if (existing.IsSucceeded || existing.Status != MasterKeyCustodyStatus.NotFound)
+                return existing;
+            existing.Dispose();
+            var key = new byte[MasterKeyOutcome.ExpectedMasterKeyBytes];
+            RandomNumberGenerator.Fill(key);
+            return TryStoreExistingMasterKey(identity, accountName, key);
+        }
+
+        public MasterKeyOutcome TryReadMasterKey(InnvtAppIdentity identity, string accountName) =>
+            _store.TryGetValue($"{identity.KeychainService}:{accountName}", out var raw)
+                ? MasterKeyOutcome.Success(raw, CustodyMode)
+                : MasterKeyOutcome.NotFound(CustodyMode);
+
+        public MasterKeyOutcome TryStoreExistingMasterKey(InnvtAppIdentity identity, string accountName, ReadOnlySpan<byte> existingKeyBytes32)
+        {
+            if (ForcedFailure is { } fail)
+                return MasterKeyOutcome.Unavailable(CustodyMode, $"Simulated {fail}", -34018);
+
+            var copy = existingKeyBytes32.ToArray();
+            _store[$"{identity.KeychainService}:{accountName}"] = copy;
+            return MasterKeyOutcome.Success(copy, CustodyMode);
+        }
+
+        public bool TryDeleteMasterKey(InnvtAppIdentity identity, string accountName, out MasterKeyCustodyStatus status, out int osStatus)
+        {
+            osStatus = 0;
+            var removed = _store.Remove($"{identity.KeychainService}:{accountName}");
+            status = removed ? MasterKeyCustodyStatus.Success : MasterKeyCustodyStatus.NotFound;
+            return removed;
         }
     }
 

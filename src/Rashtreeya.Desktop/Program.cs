@@ -205,6 +205,12 @@ public sealed class RashtreeyaDesktopApp : Application
             {
                 _shellViewModel = RashtreeyaShellViewModel.CreateForLiveStartup();
             }
+            catch (RashtreeyaVaultMigrationException migEx)
+            {
+                _shellViewModel = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    migEx.RecoveryReason,
+                    $"{migEx.GetType().Name}: {migEx.Message}");
+            }
             catch (Exception ex)
             {
                 _shellViewModel = RashtreeyaShellViewModel.CreateForStartupRecovery(

@@ -258,6 +258,64 @@ public sealed class RashtreeyaOnboardingCoordinator
         return Path.Combine(_stateDirectory, "recovery-archives", $"rashtreeya-archive-{ts}");
     }
 
+    /// <summary>
+    /// Scans the configured backup destination (and local fallback backup directory) for the newest
+    /// encrypted <c>*.innvtke1.json</c> backup and returns a plain-English summary safe for Wave 35's
+    /// <c>InnvtStartupRecoveryHost.BackupSummaryPreview</c> (zero raw host paths or internal jargon).
+    /// </summary>
+    public (string? BackupFilePath, string? CalmPreviewSummary) DiscoverLatestEncryptedBackupSummary()
+    {
+        var candidateDirs = new List<(string Dir, string ProviderLabel)>();
+        var activeDir = ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+        candidateDirs.Add((activeDir, FormatProviderDisplayName(CurrentState.BackupProvider)));
+
+        var localDir = _locationResolver.ResolveBackupDirectory(
+            InnvtBackupProvider.LocalOnly,
+            AppFolderName,
+            _localVaultRoot,
+            customFolderPath: null);
+        if (!string.Equals(Path.GetFullPath(localDir), Path.GetFullPath(activeDir), StringComparison.Ordinal))
+        {
+            candidateDirs.Add((localDir, "This Device (Local)"));
+        }
+
+        FileInfo? newest = null;
+        string? newestLabel = null;
+        foreach (var (dir, label) in candidateDirs)
+        {
+            if (!Directory.Exists(dir))
+                continue;
+
+            try
+            {
+                var found = Directory.EnumerateFiles(dir, "*.innvtke1.json", SearchOption.TopDirectoryOnly)
+                    .Select(p => new FileInfo(p))
+                    .OrderByDescending(static f => f.LastWriteTimeUtc)
+                    .ThenByDescending(static f => f.Name, StringComparer.Ordinal)
+                    .FirstOrDefault();
+                if (found is not null && (newest is null || found.LastWriteTimeUtc > newest.LastWriteTimeUtc))
+                {
+                    newest = found;
+                    newestLabel = label;
+                }
+            }
+            catch (IOException)
+            {
+                // Ignore unreadable external drive during recovery scan.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Ignore unmounted/restricted external folder during recovery scan.
+            }
+        }
+
+        if (newest is null || newestLabel is null)
+            return (null, null);
+
+        var stamp = newest.LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm 'UTC'");
+        return (newest.FullName, $"{newestLabel} · {stamp}");
+    }
+
     public IReadOnlyList<InnvtDetectedBackupLocation> DetectBackupLocations()
     {
         var detected = _locationResolver.DetectLocations(AppFolderName, _localVaultRoot);

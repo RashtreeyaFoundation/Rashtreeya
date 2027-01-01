@@ -84,7 +84,7 @@ echo "[1/6] Publishing Rashtreeya.Desktop (Release, osx-arm64, self-contained, s
     -p:RestoreConfigFile="${APP_ROOT}/nuget.config" \
     -p:RestoreSources="${NUGET_RESTORE_SOURCE}" \
     -p:NuGetAudit=false \
-    -p:RashtreeyaOfflineRuntimePackVersion=10.0.12 \
+    -p:RashtreeyaOfflineRuntimePackVersion=10.0.16 \
     -p:CustomAfterMicrosoftCommonTargets="${APP_ROOT}/eng/OfflineRuntimePack.targets" \
     -p:InnvtBuildArtifactsBase="${ARTIFACTS_BASE}" \
     -p:PublishSingleFile=false \

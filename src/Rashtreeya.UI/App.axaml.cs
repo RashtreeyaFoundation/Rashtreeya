@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Innvt.Framework.Abstractions.Lifecycle;
+using Rashtreeya.Infrastructure.Storage;
 using Rashtreeya.UI.ViewModels;
 using Rashtreeya.UI.Views;
 
@@ -102,6 +103,12 @@ public sealed class RashtreeyaApp : Application
             try
             {
                 vm = RashtreeyaShellViewModel.CreateForLiveStartup();
+            }
+            catch (RashtreeyaVaultMigrationException migEx)
+            {
+                vm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    migEx.RecoveryReason,
+                    migEx.ToString());
             }
             catch (Exception ex)
             {

@@ -2,53 +2,97 @@
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
 using System.Collections.Immutable;
+using System.Data;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Innvt.Framework.Contracts.Storage;
 using Microsoft.Data.Sqlite;
 using Rashtreeya.Core.Contracts;
 using Rashtreeya.Core.Domain;
+#if !INNVT_FRAMEWORK_OPENSOURCE
+using Innvt.Framework.Abstractions.Lifecycle;
+using Innvt.Framework.Core.Recovery;
+#endif
 
 namespace Rashtreeya.Infrastructure.Storage;
+
+/// <summary>Portable migration outcome across both LocalSource and OpenSource builds.</summary>
+public enum RashtreeyaVaultMigrationOutcome
+{
+    UpToDate = 0,
+    Migrated = 1,
+    RestoredPreMigrationSnapshotAfterFailure = 2,
+    IntegrityCheckFailedBeforeMigration = 3,
+    ChecksumMismatch = 4,
+    DowngradeDetected = 5,
+    Failed = 6,
+}
+
+/// <summary>Immutable SQL schema migration step executed inside Wave 35's zero-loss migration runner.</summary>
+public sealed record RashtreeyaSqlMigrationStep(
+    int TargetVersion,
+    string Name,
+    string Description,
+    string SqlScript);
+
+/// <summary>Structured summary emitted by Wave 35's protected SQLCipher startup migration pass.</summary>
+public sealed record RashtreeyaVaultMigrationReport(
+    RashtreeyaVaultMigrationOutcome Outcome,
+    int InitialSchemaVersion,
+    int FinalSchemaVersion,
+    IReadOnlyList<int> AppliedVersions,
+    string? PreMigrationSnapshotPath,
+    string? PreMigrationSnapshotSha384,
+    bool IntegrityCheckPassed,
+    bool RestoredFromSnapshot,
+    string? DiagnosticMessage);
+
+/// <summary>
+/// Raised when Wave 35 zero-loss startup migration detects a schema downgrade, checksum mismatch,
+/// pre-migration corruption, or a failed upgrade whose pre-update snapshot was safely restored.
+/// </summary>
+public sealed class RashtreeyaVaultMigrationException : InvalidOperationException
+{
+    public RashtreeyaVaultMigrationException(RashtreeyaVaultMigrationReport report)
+        : base(report.DiagnosticMessage ?? $"Rashtreeya vault migration failed with outcome {report.Outcome}.")
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        Report = report;
+    }
+
+    public RashtreeyaVaultMigrationReport Report { get; }
+
+#if !INNVT_FRAMEWORK_OPENSOURCE
+    public InnvtStartupRecoveryReason RecoveryReason => Report.Outcome switch
+    {
+        RashtreeyaVaultMigrationOutcome.DowngradeDetected => InnvtStartupRecoveryReason.DowngradeRequired,
+        RashtreeyaVaultMigrationOutcome.RestoredPreMigrationSnapshotAfterFailure => InnvtStartupRecoveryReason.MigrationFailedRestored,
+        _ => InnvtStartupRecoveryReason.ProfileCorruptOrLocked,
+    };
+#endif
+}
 
 /// <summary>
 /// Local-first AES-256 SQLCipher encrypted Civic Vault persisting policy deconstructions,
 /// 6-part statement analyses, Unicode/Indic FTS5 full-text search index, and accessibility preferences.
+/// Protected by Innvt Framework Wave 35 zero-loss automatic migrations (<c>PRAGMA wal_checkpoint(TRUNCATE)</c>,
+/// pre/post <c>PRAGMA integrity_check(1)</c>, SHA-384 <c>.pre-v*.bak</c> rolling snapshots, automatic restore
+/// on failure, and schema downgrade protection) in both <c>LocalSource</c> and <c>OpenSource</c> modes.
 /// </summary>
 public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    public const string ApplicationId = "com.rashtreeya.app";
+    public const int CurrentSchemaVersion = 2;
 
-    private readonly string _databasePath;
-    private readonly string _hexKey;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _schemaReady;
-
-    public RashtreeyaVaultStore(string databasePath, string passphrase)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(passphrase);
-
-        _databasePath = Path.GetFullPath(databasePath);
-        var keyBytes = SHA256.HashData(Encoding.UTF8.GetBytes($"rashtreeya-civic-vault-v1:{passphrase}"));
-        _hexKey = Convert.ToHexString(keyBytes);
-    }
-
-    public string DatabasePath => _databasePath;
-
-    public async Task InitializeAsync(CancellationToken ct = default)
-    {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            RashtreeyaSqlCipherRuntime.EnsureInitialized();
-            var dir = Path.GetDirectoryName(_databasePath);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            await using var conn = await OpenEncryptedConnectionAsync(ct).ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
+    public static readonly IReadOnlyList<RashtreeyaSqlMigrationStep> CanonicalMigrations =
+    [
+        new RashtreeyaSqlMigrationStep(
+            TargetVersion: 1,
+            Name: "001_initial_civic_vault_schema",
+            Description: "Initial encrypted Civic Vault tables (policies, statements, FTS5 brief index, settings).",
+            SqlScript: """
                 CREATE TABLE IF NOT EXISTS civic_policies (
                     document_id TEXT PRIMARY KEY NOT NULL,
                     title TEXT NOT NULL,
@@ -89,15 +133,341 @@ public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
                     setting_key TEXT PRIMARY KEY NOT NULL,
                     payload_json TEXT NOT NULL
                 );
-                """;
-            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                """),
+        new RashtreeyaSqlMigrationStep(
+            TargetVersion: 2,
+            Name: "002_civic_vault_indexes_and_audit_metadata",
+            Description: "Adds language-scoped brief index and vault continuity metadata table.",
+            SqlScript: """
+                CREATE INDEX IF NOT EXISTS idx_civic_brief_index_lang_updated
+                    ON civic_brief_index (language_code, updated_at_utc DESC);
+
+                CREATE TABLE IF NOT EXISTS civic_vault_audit_metadata (
+                    meta_key TEXT PRIMARY KEY NOT NULL,
+                    meta_value TEXT NOT NULL,
+                    updated_at_utc TEXT NOT NULL
+                );
+                """),
+    ];
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly string _databasePath;
+    private readonly string _appVersion;
+    private readonly string? _snapshotDirectory;
+    private string _hexKey;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _schemaReady;
+
+    public RashtreeyaVaultStore(
+        string databasePath,
+        string passphrase,
+        string appVersion = "0.1.0",
+        string? snapshotDirectory = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(passphrase);
+        ArgumentException.ThrowIfNullOrWhiteSpace(appVersion);
+
+        _databasePath = Path.GetFullPath(databasePath);
+        _appVersion = appVersion.Trim();
+        _snapshotDirectory = string.IsNullOrWhiteSpace(snapshotDirectory) ? null : Path.GetFullPath(snapshotDirectory);
+        _hexKey = DeriveVaultHexKey(passphrase);
+    }
+
+    public string DatabasePath => _databasePath;
+    public RashtreeyaVaultMigrationReport? LastMigrationReport { get; private set; }
+
+    public static byte[] DeriveVaultKeyBytes(string passphrase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passphrase);
+        return SHA256.HashData(Encoding.UTF8.GetBytes($"rashtreeya-civic-vault-v1:{passphrase}"));
+    }
+
+    private static string DeriveVaultHexKey(string passphrase) =>
+        Convert.ToHexString(DeriveVaultKeyBytes(passphrase));
+
+    public Task InitializeAsync(CancellationToken ct = default) =>
+        InitializeWithMigrationsAsync(CanonicalMigrations, ct);
+
+    /// <summary>
+    /// Runs Wave 35's zero-loss forward migration runner with WAL checkpoint, pre/post integrity check,
+    /// SHA-384 rolling snapshots (max 3 retained), automatic restore on failure, and downgrade protection.
+    /// </summary>
+    public async Task<RashtreeyaVaultMigrationReport> InitializeWithMigrationsAsync(
+        IReadOnlyList<RashtreeyaSqlMigrationStep> migrations,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrations);
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            RashtreeyaSqlCipherRuntime.EnsureInitialized();
+            var dir = Path.GetDirectoryName(_databasePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            await using var conn = await OpenEncryptedConnectionAsync(ct).ConfigureAwait(false);
+            var report = await RunProtectedMigrationsAsync(conn, migrations, ct).ConfigureAwait(false);
+            LastMigrationReport = report;
+
+            if (report.Outcome is not (RashtreeyaVaultMigrationOutcome.UpToDate or RashtreeyaVaultMigrationOutcome.Migrated))
+            {
+                _schemaReady = false;
+                throw new RashtreeyaVaultMigrationException(report);
+            }
+
             _schemaReady = true;
+            return report;
         }
         finally
         {
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// Re-keys the encrypted SQLCipher vault inside Wave 35's snapshot-protected rekey coordinator,
+    /// automatically restoring the pre-rekey snapshot if re-keying or post-verification fails.
+    /// </summary>
+    public async Task<RashtreeyaVaultMigrationReport> RekeyWithSnapshotProtectionAsync(
+        string newPassphrase,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassphrase);
+        await EnsureReadyAsync(ct).ConfigureAwait(false);
+
+        var newKeyBytes = DeriveVaultKeyBytes(newPassphrase);
+        var newHexKey = Convert.ToHexString(newKeyBytes);
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var conn = await OpenEncryptedConnectionAsync(ct).ConfigureAwait(false);
+            RashtreeyaVaultMigrationReport report;
+
+#if !INNVT_FRAMEWORK_OPENSOURCE
+            var options = new InnvtDatabaseMigrationOptions
+            {
+                ApplicationId = ApplicationId,
+                CurrentAppVersion = _appVersion,
+                DatabaseFilePath = _databasePath,
+                SnapshotDirectory = _snapshotDirectory,
+                MaxRetainedSnapshots = InnvtDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
+                RequireIntegrityCheckBeforeAndAfter = true,
+                LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
+                PrepareDatabaseFileReplacementAsync = _ =>
+                {
+                    SqliteConnection.ClearAllPools();
+                    return ValueTask.CompletedTask;
+                },
+            };
+
+            var raw = await InnvtDatabaseRekeyCoordinator.RekeyWithSnapshotProtectionAsync(
+                conn,
+                options,
+                async (rekeyConn, innerCt) =>
+                {
+                    await using var cmd = rekeyConn.CreateCommand();
+                    cmd.CommandText = InnvtDatabaseRekeyCoordinator.FormatSqlCipherHexRekeySql(newKeyBytes);
+                    await cmd.ExecuteNonQueryAsync(innerCt).ConfigureAwait(false);
+                    _hexKey = newHexKey;
+                },
+                ct).ConfigureAwait(false);
+            report = MapReport(raw);
+#else
+            var options = new InnvtContractDatabaseMigrationOptions
+            {
+                ApplicationId = ApplicationId,
+                CurrentAppVersion = _appVersion,
+                DatabaseFilePath = _databasePath,
+                SnapshotDirectory = _snapshotDirectory,
+                MaxRetainedSnapshots = InnvtContractDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
+                RequireIntegrityCheckBeforeAndAfter = true,
+                LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
+                PrepareDatabaseFileReplacementAsync = _ =>
+                {
+                    SqliteConnection.ClearAllPools();
+                    return ValueTask.CompletedTask;
+                },
+            };
+
+            var raw = await InnvtContractDatabaseRekeyCoordinator.RekeyWithSnapshotProtectionAsync(
+                conn,
+                options,
+                async (rekeyConn, innerCt) =>
+                {
+                    await using var cmd = rekeyConn.CreateCommand();
+                    cmd.CommandText = InnvtContractDatabaseRekeyCoordinator.FormatSqlCipherHexRekeySql(newKeyBytes);
+                    await cmd.ExecuteNonQueryAsync(innerCt).ConfigureAwait(false);
+                    _hexKey = newHexKey;
+                },
+                ct).ConfigureAwait(false);
+            report = MapContractReport(raw);
+#endif
+
+            LastMigrationReport = report;
+            if (report.Outcome is not (RashtreeyaVaultMigrationOutcome.UpToDate or RashtreeyaVaultMigrationOutcome.Migrated))
+            {
+                throw new RashtreeyaVaultMigrationException(report);
+            }
+
+            return report;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(newKeyBytes);
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Direct Apache-2.0 OpenSource contract migration entry point for cross-mode parity verification.
+    /// </summary>
+    public async Task<RashtreeyaVaultMigrationReport> RunOpenSourceContractMigrationsAsync(
+        IReadOnlyList<RashtreeyaSqlMigrationStep>? migrations = null,
+        CancellationToken ct = default)
+    {
+        var steps = migrations ?? CanonicalMigrations;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            RashtreeyaSqlCipherRuntime.EnsureInitialized();
+            var dir = Path.GetDirectoryName(_databasePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            await using var conn = await OpenEncryptedConnectionAsync(ct).ConfigureAwait(false);
+            var runner = new InnvtContractDatabaseMigrationRunner();
+            var options = new InnvtContractDatabaseMigrationOptions
+            {
+                ApplicationId = ApplicationId,
+                CurrentAppVersion = _appVersion,
+                DatabaseFilePath = _databasePath,
+                SnapshotDirectory = _snapshotDirectory,
+                MaxRetainedSnapshots = InnvtContractDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
+                RequireIntegrityCheckBeforeAndAfter = true,
+                LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
+                PrepareDatabaseFileReplacementAsync = _ =>
+                {
+                    SqliteConnection.ClearAllPools();
+                    return ValueTask.CompletedTask;
+                },
+            };
+
+            var contractMigrations = steps.Select(s =>
+                (IInnvtContractDatabaseMigration)new InnvtContractSqlMigration(s.TargetVersion, s.Name, s.Description, s.SqlScript));
+            var raw = await runner.MigrateAsync(conn, options, contractMigrations, ct).ConfigureAwait(false);
+            var report = MapContractReport(raw);
+            LastMigrationReport = report;
+            if (report.Outcome is RashtreeyaVaultMigrationOutcome.UpToDate or RashtreeyaVaultMigrationOutcome.Migrated)
+            {
+                _schemaReady = true;
+            }
+
+            return report;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<RashtreeyaVaultMigrationReport> RunProtectedMigrationsAsync(
+        SqliteConnection conn,
+        IReadOnlyList<RashtreeyaSqlMigrationStep> migrations,
+        CancellationToken ct)
+    {
+#if !INNVT_FRAMEWORK_OPENSOURCE
+        var runner = new InnvtDatabaseMigrationRunner();
+        var options = new InnvtDatabaseMigrationOptions
+        {
+            ApplicationId = ApplicationId,
+            CurrentAppVersion = _appVersion,
+            DatabaseFilePath = _databasePath,
+            SnapshotDirectory = _snapshotDirectory,
+            MaxRetainedSnapshots = InnvtDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
+            RequireIntegrityCheckBeforeAndAfter = true,
+            LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
+            PrepareDatabaseFileReplacementAsync = _ =>
+            {
+                SqliteConnection.ClearAllPools();
+                return ValueTask.CompletedTask;
+            },
+        };
+
+        var fwMigrations = migrations.Select(s =>
+            (IInnvtDatabaseMigration)new InnvtSqlMigration(s.TargetVersion, s.Name, s.Description, s.SqlScript));
+        var raw = await runner.MigrateAsync(conn, options, fwMigrations, ct).ConfigureAwait(false);
+        return MapReport(raw);
+#else
+        var runner = new InnvtContractDatabaseMigrationRunner();
+        var options = new InnvtContractDatabaseMigrationOptions
+        {
+            ApplicationId = ApplicationId,
+            CurrentAppVersion = _appVersion,
+            DatabaseFilePath = _databasePath,
+            SnapshotDirectory = _snapshotDirectory,
+            MaxRetainedSnapshots = InnvtContractDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
+            RequireIntegrityCheckBeforeAndAfter = true,
+            LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
+            PrepareDatabaseFileReplacementAsync = _ =>
+            {
+                SqliteConnection.ClearAllPools();
+                return ValueTask.CompletedTask;
+            },
+        };
+
+        var contractMigrations = migrations.Select(s =>
+            (IInnvtContractDatabaseMigration)new InnvtContractSqlMigration(s.TargetVersion, s.Name, s.Description, s.SqlScript));
+        var raw = await runner.MigrateAsync(conn, options, contractMigrations, ct).ConfigureAwait(false);
+        return MapContractReport(raw);
+#endif
+    }
+
+    private static async ValueTask<int> ProbeLegacyBaselineVersionAsync(DbConnection conn, CancellationToken ct)
+    {
+        await using (var verCmd = conn.CreateCommand())
+        {
+            verCmd.CommandText = "PRAGMA user_version;";
+            var scalar = await verCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            var userVersion = scalar is null or DBNull ? 0 : Convert.ToInt32(scalar);
+            if (userVersion > 0)
+            {
+                return userVersion;
+            }
+        }
+
+        await using var legacyCheck = conn.CreateCommand();
+        legacyCheck.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'civic_policies';";
+        var existingTables = Convert.ToInt32(await legacyCheck.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0);
+        return existingTables > 0 ? 1 : 0;
+    }
+
+#if !INNVT_FRAMEWORK_OPENSOURCE
+    private static RashtreeyaVaultMigrationReport MapReport(InnvtDatabaseMigrationReport raw) => new(
+        Outcome: (RashtreeyaVaultMigrationOutcome)(int)raw.Outcome,
+        InitialSchemaVersion: raw.InitialSchemaVersion,
+        FinalSchemaVersion: raw.FinalSchemaVersion,
+        AppliedVersions: raw.AppliedVersions,
+        PreMigrationSnapshotPath: raw.PreMigrationSnapshotPath,
+        PreMigrationSnapshotSha384: raw.PreMigrationSnapshotSha384,
+        IntegrityCheckPassed: raw.IntegrityCheckPassed,
+        RestoredFromSnapshot: raw.RestoredFromSnapshot,
+        DiagnosticMessage: raw.DiagnosticMessage);
+#endif
+
+    private static RashtreeyaVaultMigrationReport MapContractReport(InnvtContractDatabaseMigrationReport raw) => new(
+        Outcome: (RashtreeyaVaultMigrationOutcome)(int)raw.Outcome,
+        InitialSchemaVersion: raw.InitialSchemaVersion,
+        FinalSchemaVersion: raw.FinalSchemaVersion,
+        AppliedVersions: raw.AppliedVersions,
+        PreMigrationSnapshotPath: raw.PreMigrationSnapshotPath,
+        PreMigrationSnapshotSha384: raw.PreMigrationSnapshotSha384,
+        IntegrityCheckPassed: raw.IntegrityCheckPassed,
+        RestoredFromSnapshot: raw.RestoredFromSnapshot,
+        DiagnosticMessage: raw.DiagnosticMessage);
 
     public async Task UpsertPolicyAsync(PolicyDeconstructionV1 policy, CancellationToken ct = default)
     {
@@ -404,13 +774,17 @@ public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
             Pooling = false,
         };
         var conn = new SqliteConnection(csb.ToString());
-        await conn.OpenAsync(ct).ConfigureAwait(false);
-
-        await using (var keyCmd = conn.CreateCommand())
+        // Re-apply SQLCipher PRAGMA key automatically whenever Wave 35's snapshot guard closes and reopens conn.
+        conn.StateChange += (_, e) =>
         {
-            keyCmd.CommandText = $"PRAGMA key = \"x'{_hexKey}'\"; PRAGMA cipher_memory_security = ON;";
-            await keyCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-        }
+            if (e.CurrentState == ConnectionState.Open)
+            {
+                using var keyCmd = conn.CreateCommand();
+                keyCmd.CommandText = $"PRAGMA key = \"x'{_hexKey}'\"; PRAGMA cipher_memory_security = ON;";
+                keyCmd.ExecuteNonQuery();
+            }
+        };
+        await conn.OpenAsync(ct).ConfigureAwait(false);
 
         // Verify valid key immediately (throws SqliteException on wrong passphrase).
         await using (var checkCmd = conn.CreateCommand())

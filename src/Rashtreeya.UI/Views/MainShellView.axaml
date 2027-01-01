@@ -354,7 +354,7 @@
     </fw:InnvtSpatialShell>
       </onboarding:InnvtStartupGateOverlayHost.WorkspaceContent>
 
-      <!-- Wave 34 Calm Single-Surface Startup Recovery Host (MaxWidth=580, plain English, collapsed Technical details) -->
+      <!-- Wave 35 Calm Single-Surface Startup Recovery Host (MaxWidth=580, plain English, Restore from Backup, Downgrade Protection, collapsed Technical details) -->
       <onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
         <fw:InnvtStartupRecoveryHost x:Name="StartupRecoveryHost"
                                      AppDisplayName="Rashtreeya"
@@ -363,13 +363,16 @@
                                      ErrorSummary="{Binding StartupRecoverySummary}"
                                      DetailDiagnostics="{Binding StartupRecoveryDiagnostics}"
                                      ArchiveDestinationPreview="{Binding StartupRecoveryArchivePreview}"
-                                     CanRetry="True"
+                                     CanRetry="{Binding CanRetryStartupRecovery}"
+                                     CanRestoreFromBackup="{Binding CanRestoreFromBackup}"
+                                     BackupSummaryPreview="{Binding StartupRecoveryBackupSummary}"
                                      CanMigrateLegacyKey="False"
-                                     CanArchiveAndStartFresh="True"
+                                     CanArchiveAndStartFresh="{Binding CanArchiveAndStartFresh}"
                                      IsSolid="{Binding IsSolidGlass}"
                                      IsBusy="{Binding IsStartupRecoveryBusy}"
                                      StatusMessage="{Binding StartupRecoveryStatusMessage}"
                                      RetryCommand="{Binding RetryStartupRecoveryCommand}"
+                                     RestoreFromBackupCommand="{Binding RestoreFromBackupCommand}"
                                      ArchiveAndStartFreshCommand="{Binding ArchiveAndStartFreshCommand}"
                                      QuitCommand="{Binding QuitFromRecoveryCommand}">
           <fw:InnvtStartupRecoveryHost.LogoContent>
