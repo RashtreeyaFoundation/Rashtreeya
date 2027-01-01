@@ -87,6 +87,29 @@ public sealed class ArchitectureGuardTests
         Assert.Contains("InnvtDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);
         Assert.Contains("InnvtContractDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);
         Assert.Contains("InnvtDatabaseRekeyCoordinator", vaultStoreCs, StringComparison.Ordinal);
+        Assert.Contains("DeleteTemporarySnapshotAfterVerifiedSuccess = true", vaultStoreCs, StringComparison.Ordinal);
+
+        // Wave 36 permanent zero-garbage guard: zero "Archive & Start Fresh" or recovery-archives/ anywhere in src/
+        var forbiddenWave36 = new[]
+        {
+            "Archive & Start Fresh",
+            "ArchiveAndStartFresh",
+            "PART_ArchiveButton",
+            "PART_ArchiveConfirmBanner",
+            "ArchiveDestinationPreview",
+            "ArchiveUnreadableLocalData",
+            "recovery-archives",
+            "lost-key-",
+            "ProfileArchiveCoordinator",
+        };
+        foreach (var srcFile in Directory.EnumerateFiles(Path.Combine(appRoot, "src"), "*.*", SearchOption.AllDirectories))
+        {
+            if (Path.GetExtension(srcFile) is not (".cs" or ".axaml"))
+                continue;
+            var srcText = File.ReadAllText(srcFile);
+            foreach (var token in forbiddenWave36)
+                Assert.DoesNotContain(token, srcText, StringComparison.OrdinalIgnoreCase);
+        }
 
         var globalJson = File.ReadAllText(Path.Combine(appRoot, "global.json"));
         Assert.Contains("\"10.0.405\"", globalJson, StringComparison.Ordinal);

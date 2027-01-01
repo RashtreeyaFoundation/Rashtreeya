@@ -256,6 +256,7 @@ public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
                 SnapshotDirectory = _snapshotDirectory,
                 MaxRetainedSnapshots = InnvtDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
                 RequireIntegrityCheckBeforeAndAfter = true,
+                DeleteTemporarySnapshotAfterVerifiedSuccess = true,
                 LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
                 PrepareDatabaseFileReplacementAsync = _ =>
                 {
@@ -285,6 +286,7 @@ public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
                 SnapshotDirectory = _snapshotDirectory,
                 MaxRetainedSnapshots = InnvtContractDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
                 RequireIntegrityCheckBeforeAndAfter = true,
+                DeleteTemporarySnapshotAfterVerifiedSuccess = true,
                 LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
                 PrepareDatabaseFileReplacementAsync = _ =>
                 {
@@ -348,6 +350,7 @@ public sealed class RashtreeyaVaultStore : IRashtreeyaVaultStore
                 SnapshotDirectory = _snapshotDirectory,
                 MaxRetainedSnapshots = InnvtContractDatabaseMigrationOptions.DefaultMaxRetainedSnapshots,
                 RequireIntegrityCheckBeforeAndAfter = true,
+                DeleteTemporarySnapshotAfterVerifiedSuccess = true,
                 LegacyBaselineVersionProbeAsync = ProbeLegacyBaselineVersionAsync,
                 PrepareDatabaseFileReplacementAsync = _ =>
                 {

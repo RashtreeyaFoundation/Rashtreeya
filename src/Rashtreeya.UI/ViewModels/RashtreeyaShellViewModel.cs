@@ -50,13 +50,11 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     [ObservableProperty] private InnvtStartupRecoveryReason _startupRecoveryReason = InnvtStartupRecoveryReason.ProfileCorruptOrLocked;
     [ObservableProperty] private string _startupRecoveryTitle = "We couldn't open your saved workspace";
     [ObservableProperty] private string _startupRecoverySummary =
-        "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit.";
+        "Your saved files on this device haven't been changed. You can try again, restore from an encrypted backup, or quit.";
     [ObservableProperty] private string _startupRecoveryDiagnostics = string.Empty;
-    [ObservableProperty] private string _startupRecoveryArchivePreview = string.Empty;
     [ObservableProperty] private bool _canRetryStartupRecovery = true;
     [ObservableProperty] private bool _canRestoreFromBackup;
     [ObservableProperty] private string? _startupRecoveryBackupSummary;
-    [ObservableProperty] private bool _canArchiveAndStartFresh = true;
     [ObservableProperty] private bool _isStartupRecoveryBusy;
     [ObservableProperty] private string? _startupRecoveryStatusMessage;
 
@@ -219,7 +217,6 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         _initialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
         _isOnboardingGateActive = _initialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
         _isWhatsNewDialogOpen = _initialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
-        _startupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
 
         _analysisEngine = new CivicAnalysisEngine(_packRegistry);
         _groundingService = new OptInPrimarySourceGroundingService(_packRegistry);
@@ -297,9 +294,9 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     }
 
     /// <summary>
-    /// Transitions the exclusive full-window startup gate into Framework Wave 35's calm single-surface
+    /// Transitions the exclusive full-window startup gate into Framework Wave 36's calm zero-garbage
     /// <see cref="InnvtStartupRecoveryHost"/> with plain-English copy, optional <c>Restore from Backup</c>
-    /// priority, <c>DowngradeRequired</c> safety guard (hiding Archive &amp; Start Fresh), and collapsed diagnostics.
+    /// priority, <c>DowngradeRequired</c> protection (hiding Try Again), and collapsed diagnostics.
     /// </summary>
     public void EnterStartupRecovery(
         InnvtStartupRecoveryReason reason,
@@ -319,7 +316,6 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         {
             CanRetryStartupRecovery = false;
             CanRestoreFromBackup = false;
-            CanArchiveAndStartFresh = false;
             StartupRecoveryBackupSummary = null;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
                 ? "Update Rashtreeya to open this workspace"
@@ -333,7 +329,6 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             var hasBackup = !string.IsNullOrWhiteSpace(discoveredBackup);
             CanRetryStartupRecovery = true;
             CanRestoreFromBackup = hasBackup;
-            CanArchiveAndStartFresh = true;
             StartupRecoveryBackupSummary = hasBackup ? discoveredBackup : null;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
                 ? "Update paused — your Rashtreeya data is safe"
@@ -349,7 +344,6 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
                 : discoveredBackup;
             CanRetryStartupRecovery = true;
             CanRestoreFromBackup = true;
-            CanArchiveAndStartFresh = true;
             StartupRecoveryBackupSummary = resolvedPreview;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
                 ? "Restore your Rashtreeya workspace"
@@ -363,20 +357,18 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             var hasBackup = !string.IsNullOrWhiteSpace(discoveredBackup);
             CanRetryStartupRecovery = true;
             CanRestoreFromBackup = hasBackup;
-            CanArchiveAndStartFresh = true;
             StartupRecoveryBackupSummary = hasBackup ? discoveredBackup : null;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
                 ? "We couldn't open your saved workspace"
                 : calmTitle.Trim();
             StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
                 ? (hasBackup
-                    ? "Your saved files on this device haven't been changed. You can restore from your latest encrypted backup, try again, safely move them to an archive folder to start fresh, or quit."
-                    : "Your saved files on this device haven't been changed. You can try again, safely move them to an archive folder to start fresh, or quit.")
+                    ? "Your saved files on this device haven't been changed. You can restore from your latest encrypted backup, try again, or quit."
+                    : "Your saved files on this device haven't been changed. You can try again, review technical details, or quit.")
                 : calmSummary.Trim();
         }
 
         StartupRecoveryDiagnostics = technicalDiagnostics?.Trim() ?? string.Empty;
-        StartupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
         StartupRecoveryStatusMessage = null;
         IsStartupRecoveryBusy = false;
         IsStartupRecoveryActive = true;
@@ -420,8 +412,9 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             var recovered = StartupRetryHandler?.Invoke() ?? true;
             if (!recovered)
             {
-                StartupRecoveryStatusMessage =
-                    "We still couldn't open your saved workspace. You can safely archive it to start fresh, or quit.";
+                StartupRecoveryStatusMessage = CanRestoreFromBackup
+                    ? "We still couldn't open your saved workspace. You can restore from your encrypted backup, review technical details, or quit."
+                    : "We still couldn't open your saved workspace. Review technical details, try again, or quit.";
                 return;
             }
 
@@ -430,37 +423,6 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             InitialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
             IsOnboardingGateActive = InitialStartupRoute == InnvtStartupRouteDecision.FirstTimeOnboarding;
             IsWhatsNewDialogOpen = InitialStartupRoute == InnvtStartupRouteDecision.WhatsNewUpdate;
-        }
-        finally
-        {
-            IsStartupRecoveryBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private void ArchiveAndStartFresh(InnvtStartupRecoveryReason? reason)
-    {
-        _ = reason;
-        IsStartupRecoveryBusy = true;
-        try
-        {
-            _ = _onboarding.ArchiveUnreadableLocalDataAndResetForFreshStart();
-            StartupRecoveryArchivePreview = _onboarding.BuildArchiveDestinationPath();
-            StartupRecoveryStatusMessage = null;
-            IsStartupRecoveryActive = false;
-
-            DetectedBackupLocations = _onboarding.DetectBackupLocations();
-            OnPropertyChanged(nameof(DetectedBackupLocations));
-            SelectedBackupProvider = InnvtBackupProvider.LocalOnly;
-            BackupCustomPath = null;
-            SelectedBackupCadence = InnvtBackupCadence.Daily;
-
-            InitialStartupRoute = _onboarding.EvaluateStartupRoute(CurrentAppVersion);
-            ActiveOnboardingStep = InnvtOnboardingStep.Welcome;
-            IsOnboardingReplayMode = false;
-            IsWhatsNewDialogOpen = false;
-            IsOnboardingGateActive = true;
-            RefreshOnboardingDisplayBindings();
         }
         finally
         {

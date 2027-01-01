@@ -922,7 +922,7 @@ public sealed class CivicCoreAndVaultTests
     }
 
     [Fact]
-    public void Wave34_ResetForFreshStart_ArchiveRecovery_And_LegacyTermsGuard_Enforced_In_LocalSource_And_OpenSource()
+    public void Wave34_ResetForFreshStart_And_LegacyTermsGuard_Enforced_In_LocalSource_And_OpenSource()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave34-recovery-{Guid.NewGuid():N}");
         var stateDir = Path.Combine(tempRoot, "state");
@@ -956,19 +956,12 @@ public sealed class CivicCoreAndVaultTests
             var legacyBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
             Assert.Equal(InnvtStartupRouteDecision.FirstTimeOnboarding, legacyBoot.EvaluateStartupRoute("0.1.0"));
 
-            // 3. Complete onboarding, create local data file, then archive + ResetForFreshStart()
+            // 3. Complete onboarding, then ResetForFreshStart() clears onboarding state cleanly with ZERO recovery-archives garbage
             _ = legacyBoot.CompleteOnboarding("0.1.0", InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily);
             Assert.Equal(InnvtStartupRouteDecision.WorkspaceReady, legacyBoot.EvaluateStartupRoute("0.1.0"));
 
-            var vaultDir = Path.Combine(stateDir, "vault");
-            Directory.CreateDirectory(vaultDir);
-            var dummyVaultPath = Path.Combine(vaultDir, "civic-vault.db");
-            File.WriteAllText(dummyVaultPath, "unreadable-local-vault-fixture");
-
-            var archiveDir = legacyBoot.ArchiveUnreadableLocalDataAndResetForFreshStart();
-            Assert.True(Directory.Exists(archiveDir), $"Expected recovery archive directory at {archiveDir}");
-            Assert.False(File.Exists(dummyVaultPath), "Unreadable local vault file should be moved out of active state directory.");
-            Assert.True(File.Exists(Path.Combine(archiveDir, "civic-vault.db")), "Moved file must be preserved intact in archive directory.");
+            _ = legacyBoot.ResetForFreshStart();
+            Assert.False(Directory.Exists(Path.Combine(stateDir, "recovery-archives")));
 
             // Fresh cold-start after ResetForFreshStart() MUST route back to FirstTimeOnboarding
             var afterResetBoot = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
@@ -1008,10 +1001,10 @@ public sealed class CivicCoreAndVaultTests
     }
 
     [Fact]
-    public async Task Wave35_ZeroLossSqlCipherMigrations_SnapshotRetention_RollbackRestore_DowngradeProtection_Rekey_And_OpenSourceContract_Work()
+    public async Task Wave35_Wave36_ZeroLossSqlCipherMigrations_ZeroGarbageSnapshotCleanup_RollbackRestore_DowngradeProtection_Rekey_And_OpenSourceContract_Work()
     {
         var ct = TestContext.Current.CancellationToken;
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave35-mig-{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave36-mig-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
 
         try
@@ -1044,7 +1037,7 @@ public sealed class CivicCoreAndVaultTests
             }
             SqliteConnection.ClearAllPools();
 
-            // 2. Run Wave 35 zero-loss migration v1 -> v2 (WAL checkpoint + pre/post integrity + SHA-384 snapshot)
+            // 2. Run Wave 36 zero-loss + zero-garbage migration v1 -> v2 (DeleteTemporarySnapshotAfterVerifiedSuccess = true!)
             var vault = new RashtreeyaVaultStore(dbPath, initialPass, appVersion: "0.1.0", snapshotDirectory: snapDir);
             var upgradeReport = await vault.InitializeWithMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
             Assert.Equal(RashtreeyaVaultMigrationOutcome.Migrated, upgradeReport.Outcome);
@@ -1053,22 +1046,23 @@ public sealed class CivicCoreAndVaultTests
             Assert.Equal(new[] { 2 }, upgradeReport.AppliedVersions);
             Assert.True(upgradeReport.IntegrityCheckPassed);
             Assert.False(upgradeReport.RestoredFromSnapshot);
-            Assert.False(string.IsNullOrWhiteSpace(upgradeReport.PreMigrationSnapshotPath));
-            Assert.True(File.Exists(upgradeReport.PreMigrationSnapshotPath));
             Assert.Equal(96, upgradeReport.PreMigrationSnapshotSha384?.Length);
+            Assert.Null(upgradeReport.PreMigrationSnapshotPath);
+            Assert.False(Directory.Exists(snapDir), "Wave 36 zero-garbage cleanup must remove temporary snapshots and empty migration-snapshots/ dir after verified success.");
 
-            // Second run is strictly idempotent UpToDate
+            // Second run is strictly idempotent UpToDate with zero leftover snapshot dir
             var repeatReport = await vault.InitializeWithMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
             Assert.Equal(RashtreeyaVaultMigrationOutcome.UpToDate, repeatReport.Outcome);
             Assert.Equal(2, repeatReport.FinalSchemaVersion);
+            Assert.False(Directory.Exists(snapDir));
 
             // Persist a real policy after v2 upgrade
             var engine = new CivicAnalysisEngine();
             var savedPolicy = engine.DeconstructPolicyOffline(
                 "wave35-bill-2",
-                "Wave 35 Zero-Loss Continuity Bill, 2027",
+                "Wave 36 Zero-Garbage Continuity Bill, 2027",
                 CivicSampleCorpus.SampleFinanceBillRawText,
-                "egazette.gov.in · Bill 35 of 2027");
+                "egazette.gov.in · Bill 36 of 2027");
             await vault.UpsertPolicyAsync(savedPolicy, ct);
 
             // 3. Failing v3 migration rolls back and automatically restores pre-v3 snapshot -> MigrationFailedRestored
@@ -1094,46 +1088,44 @@ public sealed class CivicCoreAndVaultTests
             Assert.NotNull(loadedAfterRestore);
             Assert.Equal(savedPolicy.Title, loadedAfterRestore.Title);
 
-            // 4. Protected SQLCipher Rekey (InnvtDatabaseRekeyCoordinator) + verify retention cap <= 3 snapshots
-            const string rotatedPass = "wave35-rotated-passphrase-2027";
-            var rekeyReport = await recoveredVault.RekeyWithSnapshotProtectionAsync(rotatedPass, ct);
+            // 4. Protected SQLCipher Rekey (InnvtDatabaseRekeyCoordinator) leaves ZERO temporary snapshot files after success
+            var cleanRekeySnapDir = Path.Combine(tempRoot, "rekey-snapshots");
+            const string rotatedPass = "wave36-rotated-passphrase-2027";
+            var rekeyVault = new RashtreeyaVaultStore(dbPath, initialPass, appVersion: "0.1.0", snapshotDirectory: cleanRekeySnapDir);
+            var rekeyReport = await rekeyVault.RekeyWithSnapshotProtectionAsync(rotatedPass, ct);
             Assert.True(rekeyReport.IntegrityCheckPassed);
             Assert.False(rekeyReport.RestoredFromSnapshot);
+            Assert.Null(rekeyReport.PreMigrationSnapshotPath);
+            Assert.False(Directory.Exists(cleanRekeySnapDir), "Wave 36 zero-garbage cleanup must remove temporary rekey snapshots after verified success.");
 
             var oldPassVault = new RashtreeyaVaultStore(dbPath, initialPass);
             await Assert.ThrowsAsync<SqliteException>(() => oldPassVault.GetPolicyAsync("wave35-bill-2", ct));
 
-            var rotatedVault = new RashtreeyaVaultStore(dbPath, rotatedPass, appVersion: "0.1.0", snapshotDirectory: snapDir);
+            var rotatedVault = new RashtreeyaVaultStore(dbPath, rotatedPass, appVersion: "0.1.0", snapshotDirectory: cleanRekeySnapDir);
             Assert.Equal(savedPolicy.Title, (await rotatedVault.GetPolicyAsync("wave35-bill-2", ct))?.Title);
-
-            // Trigger 2 extra protected rekeys to prove rolling retention prunes to max 3 snapshots
-            await rotatedVault.RekeyWithSnapshotProtectionAsync("wave35-rotated-pass-3", ct);
-            await rotatedVault.RekeyWithSnapshotProtectionAsync("wave35-rotated-pass-4", ct);
-            var retainedManifests = Directory.GetFiles(snapDir, "*.sha384.json", SearchOption.TopDirectoryOnly);
-            Assert.InRange(retainedManifests.Length, 1, 3);
 
             // 5. Downgrade Protection: newer schema v99 MUST fail closed with DowngradeRequired & zero disk mutation
             var futureDbPath = Path.Combine(tempRoot, "future-v99-vault.db");
             File.Copy(dbPath, futureDbPath, overwrite: true);
-            var pass4Hex = Convert.ToHexString(RashtreeyaVaultStore.DeriveVaultKeyBytes("wave35-rotated-pass-4"));
+            var rotatedHex = Convert.ToHexString(RashtreeyaVaultStore.DeriveVaultKeyBytes(rotatedPass));
             await using (var futureConn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = futureDbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString()))
             {
                 await futureConn.OpenAsync(ct);
                 await using var cmd = futureConn.CreateCommand();
-                cmd.CommandText = $"PRAGMA key = \"x'{pass4Hex}'\"; INSERT INTO _innvt_schema_migrations (version, name, checksum_sha384, app_version, applied_utc) VALUES (99, '099_future', 'legacy-baseline-v99', '9.9.0', '2029-01-01T00:00:00Z'); PRAGMA user_version = 99;";
+                cmd.CommandText = $"PRAGMA key = \"x'{rotatedHex}'\"; INSERT INTO _innvt_schema_migrations (version, name, checksum_sha384, app_version, applied_utc) VALUES (99, '099_future', 'legacy-baseline-v99', '9.9.0', '2029-01-01T00:00:00Z'); PRAGMA user_version = 99;";
                 await cmd.ExecuteNonQueryAsync(ct);
             }
             SqliteConnection.ClearAllPools();
             var futureHashBefore = Convert.ToHexString(SHA384.HashData(await File.ReadAllBytesAsync(futureDbPath, ct)));
 
-            var downgradeVault = new RashtreeyaVaultStore(futureDbPath, "wave35-rotated-pass-4");
+            var downgradeVault = new RashtreeyaVaultStore(futureDbPath, rotatedPass);
             var downgradeEx = await Assert.ThrowsAsync<RashtreeyaVaultMigrationException>(() => downgradeVault.InitializeAsync(ct));
             Assert.Equal(RashtreeyaVaultMigrationOutcome.DowngradeDetected, downgradeEx.Report.Outcome);
             Assert.Equal(InnvtStartupRecoveryReason.DowngradeRequired, downgradeEx.RecoveryReason);
             Assert.Equal(99, downgradeEx.Report.InitialSchemaVersion);
             Assert.Equal(futureHashBefore, Convert.ToHexString(SHA384.HashData(await File.ReadAllBytesAsync(futureDbPath, ct))));
 
-            // 6. Apache-2.0 OpenSource Contract Runner parity (forward upgrade + rollback restore + downgrade protection)
+            // 6. Apache-2.0 OpenSource Contract Runner parity: zero-garbage cleanup on success + rollback restore + downgrade protection
             var ossDbPath = Path.Combine(tempRoot, "oss-contract-vault.db");
             var ossSnapDir = Path.Combine(tempRoot, "oss-snapshots");
             var ossVault = new RashtreeyaVaultStore(ossDbPath, "oss-passphrase-2027", appVersion: "0.1.0", snapshotDirectory: ossSnapDir);
@@ -1141,12 +1133,14 @@ public sealed class CivicCoreAndVaultTests
             Assert.Equal(RashtreeyaVaultMigrationOutcome.Migrated, ossReport.Outcome);
             Assert.Equal(2, ossReport.FinalSchemaVersion);
             Assert.True(ossReport.IntegrityCheckPassed);
+            Assert.Null(ossReport.PreMigrationSnapshotPath);
+            Assert.False(Directory.Exists(ossSnapDir), "OpenSource contract migration must also delete temporary snapshots on verified success.");
 
             var ossFailReport = await ossVault.RunOpenSourceContractMigrationsAsync(brokenSteps, ct);
             Assert.Equal(RashtreeyaVaultMigrationOutcome.RestoredPreMigrationSnapshotAfterFailure, ossFailReport.Outcome);
             Assert.True(ossFailReport.RestoredFromSnapshot);
 
-            var ossDowngradeVault = new RashtreeyaVaultStore(futureDbPath, "wave35-rotated-pass-4");
+            var ossDowngradeVault = new RashtreeyaVaultStore(futureDbPath, rotatedPass);
             var ossDowngradeReport = await ossDowngradeVault.RunOpenSourceContractMigrationsAsync(RashtreeyaVaultStore.CanonicalMigrations, ct);
             Assert.Equal(RashtreeyaVaultMigrationOutcome.DowngradeDetected, ossDowngradeReport.Outcome);
         }

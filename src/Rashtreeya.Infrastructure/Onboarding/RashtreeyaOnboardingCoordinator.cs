@@ -227,38 +227,6 @@ public sealed class RashtreeyaOnboardingCoordinator
     public InnvtOnboardingState ResetForFreshStart() => _gate.ResetForFreshStart();
 
     /// <summary>
-    /// Safely archives any existing local data directory into a timestamped <c>recovery-archives</c>
-    /// subfolder (never deleting user files) and resets onboarding via <see cref="ResetForFreshStart"/>
-    /// so the user enters Wave 33 Visual Onboarding cleanly.
-    /// </summary>
-    public string ArchiveUnreadableLocalDataAndResetForFreshStart(DateTimeOffset? timestampUtc = null)
-    {
-        var archiveDir = BuildArchiveDestinationPath(timestampUtc);
-        if (Directory.Exists(_localVaultRoot) && Directory.EnumerateFileSystemEntries(_localVaultRoot).Any())
-        {
-            Directory.CreateDirectory(archiveDir);
-            foreach (var entry in Directory.EnumerateFileSystemEntries(_localVaultRoot))
-            {
-                var name = Path.GetFileName(entry);
-                var dest = Path.Combine(archiveDir, name);
-                if (Directory.Exists(entry))
-                    Directory.Move(entry, dest);
-                else if (File.Exists(entry))
-                    File.Move(entry, dest, overwrite: true);
-            }
-        }
-
-        _ = ResetForFreshStart();
-        return archiveDir;
-    }
-
-    public string BuildArchiveDestinationPath(DateTimeOffset? timestampUtc = null)
-    {
-        var ts = (timestampUtc ?? DateTimeOffset.UtcNow).ToString("yyyyMMdd-HHmmss");
-        return Path.Combine(_stateDirectory, "recovery-archives", $"rashtreeya-archive-{ts}");
-    }
-
-    /// <summary>
     /// Scans the configured backup destination (and local fallback backup directory) for the newest
     /// encrypted <c>*.innvtke1.json</c> backup and returns a plain-English summary safe for Wave 35's
     /// <c>InnvtStartupRecoveryHost.BackupSummaryPreview</c> (zero raw host paths or internal jargon).
@@ -474,28 +442,6 @@ public sealed class RashtreeyaOnboardingCoordinator
         _contractGate.EvaluateStartupRoute(currentAppVersion, hasWhatsNewContent);
 
     public void ResetForFreshStart() => _contractGate.ResetForFreshStart();
-
-    public string ArchiveUnreadableLocalDataAndResetForFreshStart(DateTimeOffset? timestampUtc = null)
-    {
-        var ts = (timestampUtc ?? DateTimeOffset.UtcNow).ToString("yyyyMMdd-HHmmss");
-        var archiveDir = Path.Combine(_stateDirectory, "recovery-archives", $"rashtreeya-archive-{ts}");
-        if (Directory.Exists(_localVaultRoot) && Directory.EnumerateFileSystemEntries(_localVaultRoot).Any())
-        {
-            Directory.CreateDirectory(archiveDir);
-            foreach (var entry in Directory.EnumerateFileSystemEntries(_localVaultRoot))
-            {
-                var name = Path.GetFileName(entry);
-                var dest = Path.Combine(archiveDir, name);
-                if (Directory.Exists(entry))
-                    Directory.Move(entry, dest);
-                else if (File.Exists(entry))
-                    File.Move(entry, dest, overwrite: true);
-            }
-        }
-
-        ResetForFreshStart();
-        return archiveDir;
-    }
 
     public IReadOnlyList<InnvtContractBackupLocation> DetectOpenSourceBackupLocations(string? userProfilePath = null) =>
         InnvtContractBackupDetector.DetectAvailableLocations(userProfilePath);

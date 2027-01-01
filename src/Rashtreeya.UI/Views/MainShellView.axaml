@@ -354,7 +354,7 @@
     </fw:InnvtSpatialShell>
       </onboarding:InnvtStartupGateOverlayHost.WorkspaceContent>
 
-      <!-- Wave 35 Calm Single-Surface Startup Recovery Host (MaxWidth=580, plain English, Restore from Backup, Downgrade Protection, collapsed Technical details) -->
+      <!-- Wave 36 Calm Zero-Garbage Startup Recovery Host (MaxWidth=580, plain English, Restore from Backup, Downgrade Protection, collapsed Technical details) -->
       <onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
         <fw:InnvtStartupRecoveryHost x:Name="StartupRecoveryHost"
                                      AppDisplayName="Rashtreeya"
@@ -362,18 +362,15 @@
                                      ErrorTitle="{Binding StartupRecoveryTitle}"
                                      ErrorSummary="{Binding StartupRecoverySummary}"
                                      DetailDiagnostics="{Binding StartupRecoveryDiagnostics}"
-                                     ArchiveDestinationPreview="{Binding StartupRecoveryArchivePreview}"
                                      CanRetry="{Binding CanRetryStartupRecovery}"
                                      CanRestoreFromBackup="{Binding CanRestoreFromBackup}"
                                      BackupSummaryPreview="{Binding StartupRecoveryBackupSummary}"
                                      CanMigrateLegacyKey="False"
-                                     CanArchiveAndStartFresh="{Binding CanArchiveAndStartFresh}"
                                      IsSolid="{Binding IsSolidGlass}"
                                      IsBusy="{Binding IsStartupRecoveryBusy}"
                                      StatusMessage="{Binding StartupRecoveryStatusMessage}"
                                      RetryCommand="{Binding RetryStartupRecoveryCommand}"
                                      RestoreFromBackupCommand="{Binding RestoreFromBackupCommand}"
-                                     ArchiveAndStartFreshCommand="{Binding ArchiveAndStartFreshCommand}"
                                      QuitCommand="{Binding QuitFromRecoveryCommand}">
           <fw:InnvtStartupRecoveryHost.LogoContent>
             <controls:RashtreeyaLogoSlot SlotSize="28" ShowBadgeContainer="True" />

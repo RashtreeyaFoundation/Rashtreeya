@@ -344,13 +344,10 @@ public sealed class RashtreeyaSpatialShellTests
     }
 
     [Fact]
-    public void Wave34_CalmStartupRecovery_SingleSurface_NoJargon_ResetForFreshStart_And_Retina_Render()
+    public void Wave34_Wave36_CalmStartupRecovery_ZeroArchive_NoJargon_And_Retina_Render()
     {
-        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave34-{Guid.NewGuid():N}");
-        var vaultDir = Path.Combine(tempStateDir, "vault");
-        Directory.CreateDirectory(vaultDir);
-        var dummyDataFile = Path.Combine(vaultDir, "civic-vault.db");
-        File.WriteAllText(dummyDataFile, "corrupted-fixture");
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave36-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempStateDir);
 
         try
         {
@@ -358,7 +355,6 @@ public sealed class RashtreeyaSpatialShellTests
             {
                 var outDir = ResolveArtifactsParityDir();
 
-                // Pre-complete onboarding so ArchiveAndStartFresh proves ResetForFreshStart() clears state
                 using (var seedVm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0"))
                 {
                     seedVm.CompleteOnboardingCommand.Execute(
@@ -378,11 +374,11 @@ public sealed class RashtreeyaSpatialShellTests
                 Assert.False(recoveryVm.IsWorkspaceShellVisible);
                 Assert.False(recoveryVm.IsOnboardingGateActive);
 
-                // 2. Visible copy MUST be calm plain English with ZERO internal jargon
+                // 2. Visible copy MUST be calm plain English with ZERO internal jargon and ZERO "archive" option
                 var visibleCopy = $"{recoveryVm.StartupRecoveryTitle} {recoveryVm.StartupRecoverySummary}";
-                foreach (var jargon in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception", "stacktrace" })
+                foreach (var forbidden in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception", "stacktrace", "archive" })
                 {
-                    Assert.DoesNotContain(jargon, visibleCopy, StringComparison.OrdinalIgnoreCase);
+                    Assert.DoesNotContain(forbidden, visibleCopy, StringComparison.OrdinalIgnoreCase);
                 }
                 Assert.Contains("SQLCipher page 1 header mismatch", recoveryVm.StartupRecoveryDiagnostics, StringComparison.Ordinal);
 
@@ -396,13 +392,20 @@ public sealed class RashtreeyaSpatialShellTests
                 Assert.NotNull(view.RecoveryHost);
                 Assert.False(view.RecoveryHost.IsTechnicalDetailsExpanded);
 
-                // 4. Render Retina 2x Desktop & Mobile calm startup recovery captures for visual verification
+                // Wave 36: ZERO Archive & Start Fresh button or confirmation banner anywhere in the visual/logical tree
+                var buttons = view.RecoveryHost.GetLogicalDescendants().OfType<Button>().ToList();
+                Assert.DoesNotContain(buttons, b => b.Name == "PART_ArchiveButton");
+                Assert.DoesNotContain(buttons, b => b.Name == "PART_ConfirmArchiveButton");
+                Assert.True(Assert.Single(buttons, b => b.Name == "PART_RetryButton").IsVisible);
+                Assert.True(Assert.Single(buttons, b => b.Name == "PART_QuitButton").IsVisible);
+
+                // 4. Render Retina 2x Desktop & Mobile calm zero-garbage startup recovery captures
                 using (var desktopRecoveryBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
                     view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "11-desktop-wave34-startup-recovery-dark-2x.png")))
                 {
                     Assert.Equal(2560, desktopRecoveryBmp.Width);
                     Assert.Equal(1600, desktopRecoveryBmp.Height);
-                    AssertNonBlankVisual(desktopRecoveryBmp, "Desktop Dark Wave 34 Calm Startup Recovery");
+                    AssertNonBlankVisual(desktopRecoveryBmp, "Desktop Dark Wave 36 Zero-Garbage Startup Recovery");
                 }
 
                 recoveryVm.ShowSimulatedTrafficLights = false;
@@ -411,15 +414,16 @@ public sealed class RashtreeyaSpatialShellTests
                 {
                     Assert.Equal(786, mobileRecoveryBmp.Width);
                     Assert.Equal(1704, mobileRecoveryBmp.Height);
-                    AssertNonBlankVisual(mobileRecoveryBmp, "Mobile 393x852 Dark Wave 34 Calm Startup Recovery");
+                    AssertNonBlankVisual(mobileRecoveryBmp, "Mobile 393x852 Dark Wave 36 Zero-Garbage Startup Recovery");
                 }
 
-                // 5. Retry failure keeps recovery active with calm non-jargon status message
+                // 5. Retry failure keeps recovery active with calm non-jargon, non-archive status message
                 recoveryVm.StartupRetryHandler = () => false;
                 recoveryVm.RetryStartupRecoveryCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
                 Assert.True(recoveryVm.IsStartupRecoveryActive);
                 Assert.False(string.IsNullOrWhiteSpace(recoveryVm.StartupRecoveryStatusMessage));
                 Assert.DoesNotContain("sqlcipher", recoveryVm.StartupRecoveryStatusMessage, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("archive", recoveryVm.StartupRecoveryStatusMessage, StringComparison.OrdinalIgnoreCase);
 
                 // 6. QuitFromRecoveryCommand invokes host shutdown cleanly
                 var shutdownRequested = false;
@@ -427,13 +431,12 @@ public sealed class RashtreeyaSpatialShellTests
                 recoveryVm.QuitFromRecoveryCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
                 Assert.True(shutdownRequested);
 
-                // 7. ArchiveAndStartFresh moves local files to archive, calls ResetForFreshStart(), and enters FirstTimeOnboarding
-                recoveryVm.ArchiveAndStartFreshCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
+                // 7. Retry success returns cleanly into WorkspaceReady with zero recovery-archives created
+                recoveryVm.StartupRetryHandler = () => true;
+                recoveryVm.RetryStartupRecoveryCommand.Execute(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
                 Assert.False(recoveryVm.IsStartupRecoveryActive);
-                Assert.True(recoveryVm.IsOnboardingGateActive);
-                Assert.Equal(InnvtStartupStage.FirstTimeOnboarding, recoveryVm.ActiveStartupStage);
-                Assert.Equal(InnvtOnboardingStep.Welcome, recoveryVm.ActiveOnboardingStep);
-                Assert.False(File.Exists(dummyDataFile));
+                Assert.Equal(InnvtStartupStage.Workspace, recoveryVm.ActiveStartupStage);
+                Assert.False(Directory.Exists(Path.Combine(tempStateDir, "recovery-archives")));
             });
         }
         finally
@@ -444,7 +447,7 @@ public sealed class RashtreeyaSpatialShellTests
     }
 
     [Fact]
-    public async Task Wave35_CalmRecovery_RestoreFromBackup_DowngradeRequired_And_InnvtSecureStorage_Render_Retina_2x()
+    public async Task Wave35_Wave36_CalmRecovery_RestoreFromBackup_DowngradeRequired_ZeroArchive_And_InnvtSecureStorage_Render_Retina_2x()
     {
         var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave35-{Guid.NewGuid():N}");
         var backupDir = Path.Combine(tempStateDir, "vault", "backups");
@@ -486,7 +489,7 @@ public sealed class RashtreeyaSpatialShellTests
                         new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
                 }
 
-                // 2. BackupAvailable calm hierarchy: Restore from Backup promoted primary, Archive stays calm secondary!
+                // 2. BackupAvailable calm zero-garbage hierarchy: Restore from Backup primary, Try Again + Quit secondary, ZERO Archive button!
                 using (var backupVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
                     InnvtStartupRecoveryReason.BackupAvailable,
                     "SQLCipher header checksum mismatch; encrypted backup discovered.",
@@ -496,37 +499,34 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.Equal(InnvtStartupStage.StartupRecovery, backupVm.ActiveStartupStage);
                     Assert.True(backupVm.CanRestoreFromBackup);
                     Assert.True(backupVm.CanRetryStartupRecovery);
-                    Assert.True(backupVm.CanArchiveAndStartFresh);
                     Assert.False(string.IsNullOrWhiteSpace(backupVm.StartupRecoveryBackupSummary));
                     Assert.Contains("This Device (Local)", backupVm.StartupRecoveryBackupSummary, StringComparison.Ordinal);
 
                     var visibleCopy = $"{backupVm.StartupRecoveryTitle} {backupVm.StartupRecoverySummary} {backupVm.StartupRecoveryBackupSummary}";
-                    foreach (var jargon in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception" })
-                        Assert.DoesNotContain(jargon, visibleCopy, StringComparison.OrdinalIgnoreCase);
+                    foreach (var forbidden in new[] { "keychain", "sqlcipher", "vault", "sqlite", "exception", "archive" })
+                        Assert.DoesNotContain(forbidden, visibleCopy, StringComparison.OrdinalIgnoreCase);
 
                     var view = new MainShellView { DataContext = backupVm };
                     using (var desktopBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
                         view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "13-desktop-wave35-recovery-restore-backup-dark-2x.png")))
                     {
                         Assert.Equal(2560, desktopBmp.Width);
-                        AssertNonBlankVisual(desktopBmp, "Desktop Dark Wave 35 Restore from Backup Recovery");
+                        AssertNonBlankVisual(desktopBmp, "Desktop Dark Wave 36 Restore from Backup Recovery");
                     }
 
-                    // Verify Wave 35 calm button classes: Restore is primary, resting Archive is calm secondary (NOT destructive)
                     var buttons = view.RecoveryHost.GetLogicalDescendants().OfType<Button>().ToList();
                     var restoreBtn = Assert.Single(buttons, b => b.Name == "PART_RestoreBackupButton");
-                    var archiveBtn = Assert.Single(buttons, b => b.Name == "PART_ArchiveButton");
                     Assert.True(restoreBtn.IsVisible);
                     Assert.Contains("primary", restoreBtn.Classes);
-                    Assert.Contains("secondary", archiveBtn.Classes);
-                    Assert.DoesNotContain("destructive", archiveBtn.Classes);
+                    Assert.DoesNotContain(buttons, b => b.Name == "PART_ArchiveButton");
+                    Assert.DoesNotContain(buttons, b => b.Name == "PART_ConfirmArchiveButton");
 
                     backupVm.ShowSimulatedTrafficLights = false;
                     using (var mobileBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
                         view, 393, 852, ThemeVariant.Dark, Path.Combine(outDir, "14-mobile-wave35-recovery-restore-backup-dark-2x.png")))
                     {
                         Assert.Equal(786, mobileBmp.Width);
-                        AssertNonBlankVisual(mobileBmp, "Mobile Dark Wave 35 Restore from Backup Recovery");
+                        AssertNonBlankVisual(mobileBmp, "Mobile Dark Wave 36 Restore from Backup Recovery");
                     }
 
                     // RestoreFromBackupCommand failure shows calm status, success returns cleanly to workspace
@@ -541,7 +541,7 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.Equal(InnvtStartupStage.Workspace, backupVm.ActiveStartupStage);
                 }
 
-                // 3. DowngradeRequired: Archive & Start Fresh AND Retry MUST be hidden/deferred; Quit stays responsive
+                // 3. DowngradeRequired: Try Again & Restore hidden; Quit stays responsive; ZERO Archive button
                 using (var downgradeVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
                     InnvtStartupRecoveryReason.DowngradeRequired,
                     "Database schema v99 is newer than max supported v2 in com.rashtreeya.app.",
@@ -551,7 +551,6 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.Equal(InnvtStartupStage.StartupRecovery, downgradeVm.ActiveStartupStage);
                     Assert.False(downgradeVm.CanRetryStartupRecovery);
                     Assert.False(downgradeVm.CanRestoreFromBackup);
-                    Assert.False(downgradeVm.CanArchiveAndStartFresh);
                     Assert.Contains("Update Rashtreeya", downgradeVm.StartupRecoveryTitle, StringComparison.Ordinal);
 
                     var view = new MainShellView { DataContext = downgradeVm };
@@ -559,11 +558,11 @@ public sealed class RashtreeyaSpatialShellTests
                         view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "15-desktop-wave35-recovery-downgrade-dark-2x.png")))
                     {
                         Assert.Equal(2560, downgradeBmp.Width);
-                        AssertNonBlankVisual(downgradeBmp, "Desktop Dark Wave 35 Downgrade Protection Recovery");
+                        AssertNonBlankVisual(downgradeBmp, "Desktop Dark Wave 36 Downgrade Protection Recovery");
                     }
 
                     var buttons = view.RecoveryHost.GetLogicalDescendants().OfType<Button>().ToList();
-                    Assert.False(Assert.Single(buttons, b => b.Name == "PART_ArchiveButton").IsVisible);
+                    Assert.DoesNotContain(buttons, b => b.Name == "PART_ArchiveButton");
                     Assert.False(Assert.Single(buttons, b => b.Name == "PART_RetryButton").IsVisible);
                     Assert.True(Assert.Single(buttons, b => b.Name == "PART_QuitButton").IsVisible);
                 }
@@ -578,8 +577,9 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.Contains("Update paused", restoredVm.StartupRecoveryTitle, StringComparison.Ordinal);
                     Assert.Contains("zero data loss", restoredVm.StartupRecoverySummary, StringComparison.OrdinalIgnoreCase);
                     Assert.True(restoredVm.CanRetryStartupRecovery);
-                    Assert.True(restoredVm.CanArchiveAndStartFresh);
                 }
+
+                Assert.False(Directory.Exists(Path.Combine(tempStateDir, "recovery-archives")));
             });
         }
         finally
