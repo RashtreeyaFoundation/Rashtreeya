@@ -992,6 +992,16 @@ public sealed class CivicCoreAndVaultTests
 
             ossGate.ResetForFreshStart();
             Assert.Equal(InnvtContractStartupRoute.FirstTimeOnboarding, ossGate.EvaluateStartupRoute("0.1.0", hasWhatsNewContent: true));
+
+            // 5. Wave 37 Google-style Terms & Privacy highlights (LocalSource + OpenSource contract parity, zero placeholder copy)
+            var localHighlights = RashtreeyaOnboardingCoordinator.BuildTermsHighlights();
+            Assert.Equal(4, localHighlights.Count);
+            var ossTerms = RashtreeyaOnboardingCoordinator.BuildOpenSourceTermsSummaryOptions();
+            Assert.Equal("https://rashtreeya.in/legal", ossTerms.FullTermsUrl);
+            Assert.Equal(4, ossTerms.Highlights?.Count);
+            Assert.DoesNotContain("Pre-Release Template", ossTerms.FullTermsBody, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Private & Offline", ossTerms.FullTermsBody, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("innvt.in", ossTerms.FullTermsBody, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

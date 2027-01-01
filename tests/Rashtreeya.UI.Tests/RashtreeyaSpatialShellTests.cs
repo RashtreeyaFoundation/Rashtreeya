@@ -2,6 +2,8 @@
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -144,7 +146,9 @@ public sealed class RashtreeyaSpatialShellTests
             app.Initialize();
             Assert.Equal("Rashtreeya", app.Name);
             Assert.Equal(3, app.Resources.MergedDictionaries.Count);
-            Assert.Equal(4, app.Styles.Count);
+            Assert.Equal(5, app.Styles.Count);
+            Assert.True(app.TryFindResource("InnvtCalmDisclosureToggleTheme", ThemeVariant.Dark, out var calmTheme));
+            Assert.NotNull(calmTheme);
         });
     }
 
@@ -580,6 +584,117 @@ public sealed class RashtreeyaSpatialShellTests
                 }
 
                 Assert.False(Directory.Exists(Path.Combine(tempStateDir, "recovery-archives")));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempStateDir))
+                Directory.Delete(tempStateDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Wave37_DraggableOverlayChrome_GoogleStyleCalmTermsSheet_HonestCopy_And_Retina_Render()
+    {
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave37-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempStateDir);
+
+        try
+        {
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                using var vm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0");
+                Assert.Equal(InnvtStartupStage.FirstTimeOnboarding, vm.ActiveStartupStage);
+                Assert.Equal(4, vm.OnboardingTermsHighlights.Count);
+                Assert.Equal("https://rashtreeya.in/legal", vm.OnboardingFullTermsUrl);
+
+                // Honest non-contradictory copy check (zero template placeholders, zero innvt.in branding, zero "Private & Offline")
+                var allOnboardingCopy = string.Join(" ", new[]
+                {
+                    vm.OnboardingHeadline,
+                    vm.OnboardingSubtitle,
+                    vm.OnboardingTermsSummary,
+                    vm.OnboardingFullAgreementText,
+                    vm.OnboardingFullTermsUrl,
+                }.Concat(vm.OnboardingStoryItems.Select(s => $"{s.Title} {s.Subtitle}"))
+                 .Concat(vm.OnboardingTermsHighlights.Select(h => $"{h.Title} {h.Summary}")));
+                Assert.DoesNotContain("Pre-Release Template", allOnboardingCopy, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Private & Offline", allOnboardingCopy, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("innvt.in", allOnboardingCopy, StringComparison.OrdinalIgnoreCase);
+
+                var view = new MainShellView { DataContext = vm };
+
+                // 1. Draggable overlay window chrome (44px PART_WindowDragStrip + PART_BackdropDragSurface) across ALL overlays
+                static Border AssertDragStrip(Control host, string label)
+                {
+                    var strip = host.GetLogicalDescendants().OfType<Border>()
+                        .FirstOrDefault(b => b.Name == "PART_WindowDragStrip");
+                    Assert.True(strip is not null, $"Missing PART_WindowDragStrip in {label}.");
+                    Assert.Equal(44d, strip!.Height);
+                    return strip;
+                }
+
+                _ = AssertDragStrip(view.StartupGateHost, "StartupGateHost");
+                _ = AssertDragStrip(view.OnboardingHost, "OnboardingHost");
+                _ = AssertDragStrip(view.RecoveryHost, "RecoveryHost");
+                _ = AssertDragStrip(view.WhatsNewDialog, "WhatsNewDialog");
+
+                Assert.Contains(view.OnboardingHost.GetLogicalDescendants().OfType<Border>(), b => b.Name == "PART_BackdropDragSurface");
+                Assert.Contains(view.RecoveryHost.GetLogicalDescendants().OfType<Border>(), b => b.Name == "PART_BackdropDragSurface");
+
+                // 2. Google-style calm disclosure toggle (custom frosted theme, zero Fluent #0078D4 blue)
+                var agreementToggle = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<ToggleButton>(),
+                    t => t.Name == "PART_AgreementToggle");
+                Assert.NotNull(agreementToggle.Theme);
+
+                agreementToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var agreementBody = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<Border>(),
+                    b => b.Name == "PART_AgreementBody");
+                Assert.True(agreementBody.IsVisible);
+
+                // Render Retina 2x Desktop Onboarding with expanded Google-style Terms highlights
+                using (var expandedBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "16-desktop-wave37-onboarding-terms-expanded-dark-2x.png")))
+                {
+                    Assert.Equal(2560, expandedBmp.Width);
+                    AssertNonBlankVisual(expandedBmp, "Desktop Dark Wave 37 Onboarding Expanded Terms Highlights");
+                }
+
+                // 3. PART_ReadFullTermsButton opens frosted scrollable PART_FullTermsSheet modal
+                var readFullBtn = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_ReadFullTermsButton");
+                readFullBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(view.OnboardingHost.IsFullTermsOpen);
+                Assert.True(vm.IsOnboardingFullTermsOpen);
+
+                using (var sheetBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "17-desktop-wave37-full-terms-sheet-dark-2x.png")))
+                {
+                    Assert.Equal(2560, sheetBmp.Width);
+                    AssertNonBlankVisual(sheetBmp, "Desktop Dark Wave 37 Full Terms Glass Sheet");
+                }
+
+                vm.ShowSimulatedTrafficLights = false;
+                using (var mobileSheetBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 393, 852, ThemeVariant.Dark, Path.Combine(outDir, "18-mobile-wave37-full-terms-sheet-dark-2x.png")))
+                {
+                    Assert.Equal(786, mobileSheetBmp.Width);
+                    AssertNonBlankVisual(mobileSheetBmp, "Mobile Dark Wave 37 Full Terms Glass Sheet");
+                }
+
+                // 4. Done closes Full Terms Sheet while keeping first-run onboarding persistent
+                var doneBtn = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_DoneFullTermsButton");
+                doneBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(view.OnboardingHost.IsFullTermsOpen);
+                Assert.False(vm.IsOnboardingFullTermsOpen);
+                Assert.True(vm.IsOnboardingGateActive);
             });
         }
         finally

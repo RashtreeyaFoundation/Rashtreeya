@@ -18,6 +18,7 @@
     <FluentTheme />
     <StyleInclude Source="avares://Innvt.Framework.Design/Themes/InnvtTheme.axaml" />
     <StyleInclude Source="avares://Innvt.Framework.Avalonia/Themes/InnvtSpatialShell.axaml" />
+    <StyleInclude Source="avares://Innvt.Framework.Avalonia/Themes/DisclosureAndNotice.axaml" />
     <StyleInclude Source="avares://Rashtreeya.UI/Tokens/RashtreeyaStyles.axaml" />
   </Application.Styles>
 </Application>

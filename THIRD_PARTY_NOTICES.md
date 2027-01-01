@@ -3,7 +3,7 @@
 **Product:** Rashtreeya (*राष्ट्रीय* / *രാഷ്ട്രീയം*) — `com.rashtreeya.app` (Snap: `rashtreeya`)  
 **Version:** `0.1.0`  
 **First-Party License:** Apache License 2.0 (see `LICENSE` and `NOTICE`)  
-**Last Verified:** `2027-01-01` (Framework Wave 36 Lockstep `0c70924d` + `.NET 10.0.405` + CNSA 2.0 `Innvt.Framework.Contracts.Crypto`)
+**Last Verified:** `2027-01-01` (Framework Wave 37 Lockstep `50d0171e` + `2f53c487` + `.NET 10.0.405` + CNSA 2.0 `Innvt.Framework.Contracts.Crypto`)
 
 Rashtreeya incorporates third-party open-source libraries, fonts, and native components. Every upstream dependency retains its original copyright, license, and attribution notice without relicensing.
 
@@ -11,8 +11,8 @@ Rashtreeya incorporates third-party open-source libraries, fonts, and native com
 
 ## 1. Innvt Ecosystem Platform & Intelligence Components
 
-### 1.1 Innvt Framework (`Innvt.Framework.*`, Wave 36)
-- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `d7d7c075873939f8dcb6bb31c3f641dc49f3ac8b0cf9da6373ea6e75def3812c`, `911` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
+### 1.1 Innvt Framework (`Innvt.Framework.*`, Wave 37)
+- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `182d5f87571302bc060bff151bfcd5660281f3716d98b53c1e1db70d55eff795`, `912` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
 - **Consumed Modules:** Public OSS Apache-2.0 contracts (`Innvt.Framework.Contracts`, `Innvt.Framework.Contracts.Crypto`, `Innvt.Framework.Contracts.Avalonia`) plus official/local modules (`Innvt.Framework.Abstractions`, `Innvt.Framework.Core`, `Innvt.Framework.AI.Abstractions`, `Innvt.Framework.AI.Ava`, `Innvt.Framework.Design`, `Innvt.Framework.Avalonia`, `Innvt.Framework.Avalonia.Desktop`, `Innvt.Framework.Platform.Desktop`, `Innvt.Framework.Profile.Desktop`)
 - **License:** Apache License 2.0 (Public Contracts) & Innvt Foundation Proprietary Binary SDK (OfficialPackage)
 

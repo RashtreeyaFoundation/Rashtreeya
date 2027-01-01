@@ -275,7 +275,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
-              <TextBlock Text="Shortcuts: ⌘K Search · ⌘1–5 Sections · ⌘, Settings · ⌘⇧L Theme · Esc Close · 100% Offline"
+              <TextBlock Text="Shortcuts: ⌘K Search · ⌘1–5 Sections · ⌘, Settings · ⌘⇧L Theme · Esc Close · Local-First"
                          FontSize="10.5" Opacity="0.68" />
             </StackPanel>
           </Border>
@@ -319,7 +319,7 @@
             </ScrollViewer>
           </Border>
 
-          <!-- Settings Re-Entry: Terms, Privacy & Strictly Non-Partisan Charter Modal -->
+          <!-- Settings Re-Entry: Google-Style Calm Terms, Privacy & Strictly Non-Partisan Charter Modal -->
           <Border x:Name="TermsCharterOverlay"
                   Classes="rashtreeya-popover"
                   IsVisible="{Binding IsTermsModalOpen}"
@@ -340,13 +340,38 @@
                         Command="{Binding CloseActiveOverlayCommand}"
                         AutomationProperties.Name="Close Terms and Charter Dialog" MinWidth="28" MinHeight="28" VerticalAlignment="Top" />
               </Grid>
-              <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding OnboardingTermsHighlights}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="rashtreeya-card-compact" Margin="0,0,0,6">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Border Width="28" Height="28" CornerRadius="8"
+                                Background="{DynamicResource InnvtAccentSoftBrush}"
+                                BorderBrush="{DynamicResource InnvtAccentBorderBrush}" BorderThickness="1"
+                                VerticalAlignment="Top">
+                          <fw:IconView IconId="{Binding IconGlyph}" IconSize="14" IsDecorative="True"
+                                       Foreground="{DynamicResource InnvtAccentBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2">
+                          <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Summary}" FontSize="11.5" Opacity="0.80" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                 <Border Classes="rashtreeya-card-compact">
                   <TextBlock Text="{Binding OnboardingFullAgreementText}" FontSize="12.5" LineHeight="20" TextWrapping="Wrap" />
                 </Border>
               </ScrollViewer>
-              <Button Classes="primary compact" Content="Done" HorizontalAlignment="Right"
-                      Command="{Binding CloseActiveOverlayCommand}" />
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding OnboardingFullTermsUrl}" FontSize="11" Opacity="0.72" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="primary compact" Content="Done"
+                        Command="{Binding CloseActiveOverlayCommand}" />
+              </Grid>
             </StackPanel>
           </Border>
         </Grid>
@@ -378,56 +403,58 @@
         </fw:InnvtStartupRecoveryHost>
       </onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
 
-      <!-- Wave 33 Zero-Flash Persistent First-Run Onboarding Host (NEVER auto-dismisses!) -->
+      <!-- Wave 37 Draggable Zero-Flash Persistent First-Run Onboarding Host with Google-Style Calm Terms & Privacy Sheet -->
       <onboarding:InnvtStartupGateOverlayHost.OnboardingContent>
-        <Grid x:Name="OnboardingGateOverlay"
-              AutomationProperties.Name="Rashtreeya First-Run Onboarding Flow">
-          <fw:InnvtOnboardingFlowHost x:Name="OnboardingFlowHost"
-                                      CurrentStep="{Binding ActiveOnboardingStep, Mode=TwoWay}"
-                                      AppDisplayName="Rashtreeya"
-                                      Headline="{Binding OnboardingHeadline}"
-                                      Subtitle="{Binding OnboardingSubtitle}"
-                                      StoryItems="{Binding OnboardingStoryItems}"
-                                      TermsSummary="{Binding OnboardingTermsSummary}"
-                                      FullAgreementText="{Binding OnboardingFullAgreementText}"
-                                      DetectedLocations="{Binding DetectedBackupLocations}"
-                                      SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
-                                      BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
-                                      SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
-                                      QuickStartTitle="Choose Your Civic Language"
-                                      QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
-                                      FinishButtonText="Enter Rashtreeya"
-                                      IsSolid="{Binding IsSolidGlass}"
-                                      CompleteCommand="{Binding CompleteOnboardingCommand}">
-            <fw:InnvtOnboardingFlowHost.LogoContent>
-              <controls:RashtreeyaLogoSlot SlotSize="56" ShowBadgeContainer="True" />
-            </fw:InnvtOnboardingFlowHost.LogoContent>
-            <fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
-              <StackPanel Spacing="10">
-                <ItemsControl ItemsSource="{Binding AvailableLanguages}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Button Classes="subtle compact" Padding="10,6"
-                              Click="OnOnboardingLanguageChipClicked" Tag="{Binding Code}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="{Binding NativeName}" FontSize="12.5" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Civic Language: {0} · Country Pack: India Union &amp; States v1'}"
-                           FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
-              </StackPanel>
-            </fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
-          </fw:InnvtOnboardingFlowHost>
-        </Grid>
+        <fw:InnvtOnboardingFlowHost x:Name="OnboardingFlowHost"
+                                    CurrentStep="{Binding ActiveOnboardingStep, Mode=TwoWay}"
+                                    AppDisplayName="Rashtreeya"
+                                    Headline="{Binding OnboardingHeadline}"
+                                    Subtitle="{Binding OnboardingSubtitle}"
+                                    StoryItems="{Binding OnboardingStoryItems}"
+                                    TermsSummary="{Binding OnboardingTermsSummary}"
+                                    FullAgreementText="{Binding OnboardingFullAgreementText}"
+                                    FullTermsBody="{Binding OnboardingFullAgreementText}"
+                                    FullTermsUrl="{Binding OnboardingFullTermsUrl}"
+                                    TermsHighlights="{Binding OnboardingTermsHighlights}"
+                                    IsFullTermsOpen="{Binding IsOnboardingFullTermsOpen, Mode=TwoWay}"
+                                    DetectedLocations="{Binding DetectedBackupLocations}"
+                                    SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
+                                    BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
+                                    SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
+                                    QuickStartTitle="Choose Your Civic Language"
+                                    QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
+                                    FinishButtonText="Enter Rashtreeya"
+                                    IsSolid="{Binding IsSolidGlass}"
+                                    CompleteCommand="{Binding CompleteOnboardingCommand}"
+                                    AutomationProperties.Name="Rashtreeya First-Run Onboarding Flow">
+          <fw:InnvtOnboardingFlowHost.LogoContent>
+            <controls:RashtreeyaLogoSlot SlotSize="56" ShowBadgeContainer="True" />
+          </fw:InnvtOnboardingFlowHost.LogoContent>
+          <fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+            <StackPanel Spacing="10">
+              <ItemsControl ItemsSource="{Binding AvailableLanguages}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Button Classes="subtle compact" Padding="10,6"
+                            Click="OnOnboardingLanguageChipClicked" Tag="{Binding Code}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding NativeName}" FontSize="12.5" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding EnglishName}" FontSize="10.5" Opacity="0.72" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding ActiveLanguageDisplay, StringFormat='Selected Civic Language: {0} · Country Pack: India Union &amp; States v1'}"
+                         FontSize="12" Opacity="0.82" TextWrapping="Wrap" />
+            </StackPanel>
+          </fw:InnvtOnboardingFlowHost.ProductQuickStartContent>
+        </fw:InnvtOnboardingFlowHost>
       </onboarding:InnvtStartupGateOverlayHost.OnboardingContent>
 
       <!-- Wave 33 Version-Gated "What's New" Overlay (shown once per version bump & re-openable from Settings) -->

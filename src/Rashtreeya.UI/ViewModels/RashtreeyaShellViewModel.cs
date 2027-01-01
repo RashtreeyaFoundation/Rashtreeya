@@ -67,6 +67,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     private bool _isOnboardingReplayMode;
 
     [ObservableProperty] private InnvtOnboardingStep _activeOnboardingStep = InnvtOnboardingStep.Welcome;
+    [ObservableProperty] private bool _isOnboardingFullTermsOpen;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveStartupStage), nameof(IsWorkspaceShellVisible), nameof(HasActiveOverlay))]
@@ -157,6 +158,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public RashtreeyaOnboardingCoordinator OnboardingCoordinator => _onboarding;
     public string CurrentAppVersion { get; }
     public IReadOnlyList<InnvtOnboardingStoryItem> OnboardingStoryItems { get; }
+    public IReadOnlyList<InnvtTermsHighlight> OnboardingTermsHighlights { get; }
     public IReadOnlyList<InnvtDetectedBackupLocation> DetectedBackupLocations { get; private set; }
     public InnvtWhatsNewRelease ActiveWhatsNewRelease { get; }
 
@@ -164,6 +166,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public string OnboardingSubtitle => RashtreeyaOnboardingCoordinator.WelcomeSubtitle;
     public string OnboardingTermsSummary => RashtreeyaOnboardingCoordinator.TermsSummary;
     public string OnboardingFullAgreementText => RashtreeyaOnboardingCoordinator.FullAgreementText;
+    public string OnboardingFullTermsUrl => RashtreeyaOnboardingCoordinator.FullTermsUrl;
     public string WhatsNewButtonLabel => $"What's New (v{CurrentAppVersion})";
     public InnvtStartupStage ActiveStartupStage =>
         IsStartupRecoveryActive ? InnvtStartupStage.StartupRecovery
@@ -204,6 +207,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         _onboarding = onboardingCoordinator;
         CurrentAppVersion = currentAppVersion.Trim();
         OnboardingStoryItems = RashtreeyaOnboardingCoordinator.BuildCivicStoryItems();
+        OnboardingTermsHighlights = RashtreeyaOnboardingCoordinator.BuildTermsHighlights();
         DetectedBackupLocations = _onboarding.DetectBackupLocations();
         ActiveWhatsNewRelease = RashtreeyaOnboardingCoordinator.BuildWhatsNewRelease(CurrentAppVersion);
 
@@ -444,7 +448,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public bool IsVaultOrSettingsVisible => !IsWelcomeVisible && (ActiveNavId == "vault" || ActiveNavId == "settings");
 
     public string ThemeToggleLabel => ActiveTheme == ThemeVariant.Dark ? "Light" : "Dark";
-    public string OfflineBadgeText => IsAirGappedOfflineLock ? "100% OFFLINE · AIR-GAP" : "OFFLINE DEFAULT · OPT-IN READY";
+    public string OfflineBadgeText => IsAirGappedOfflineLock ? "LOCAL-FIRST · AIR-GAP" : "LOCAL-FIRST · OPT-IN READY";
     public bool HasActiveOverlay => IsAskAvaOpen || IsModalDialogOpen || IsWhatsNewDialogOpen || (IsOnboardingGateActive && IsOnboardingReplayMode);
     public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen || IsBackupSettingsModalOpen || IsTermsModalOpen;
 

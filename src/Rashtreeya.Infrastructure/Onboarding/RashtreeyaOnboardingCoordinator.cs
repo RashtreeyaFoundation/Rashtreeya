@@ -37,29 +37,33 @@ public sealed class RashtreeyaOnboardingCoordinator
     public const string AppDisplayName = "Rashtreeya";
     public const string AppFolderName = "Rashtreeya";
     public const string ApplicationId = "com.rashtreeya.app";
+    public const string FullTermsUrl = "https://rashtreeya.in/legal";
 
     public const string WelcomeHeadline = "Read the record. See every side.";
     public const string WelcomeSubtitle =
-        "Local-first civic literacy across 22 Indian languages — verified primary sources, zero partisan bias.";
+        "Calm, non-partisan civic literacy across 22 Indian languages — primary laws, budgets, and speeches decoded clearly on your device.";
 
     public const string TermsSummary =
-        "By continuing, you agree to Rashtreeya's local-first Terms, Privacy Policy & Strictly Non-Partisan Charter.";
+        "Local-first, encrypted on your device, and strictly non-partisan. Review Terms & Privacy.";
 
     public const string FullAgreementText =
-        "Rashtreeya Terms, Privacy & Strictly Non-Partisan Charter (v2026.1)\n\n" +
-        "1. Local-First Privacy (Zero Accounts, Zero Telemetry): Your civic notes, policy breakdowns, and saved " +
-        "records stay encrypted on your device in an AES-256 SQLCipher vault. Primary-source web verification is " +
-        "OFF by default and never sends personal notes.\n\n" +
-        "2. Strictly Non-Partisan Charter ([U] > [T] > [A]): Rashtreeya separates verified official records [T] " +
+        "Rashtreeya Terms of Service, Privacy Policy & Strictly Non-Partisan Charter (v2026.1)\n" +
+        "Independent Publication: https://rashtreeya.in/legal\n\n" +
+        "1. Local-First Privacy by Default (Optional Sync — Your Choice): Your civic briefs, policy breakdowns, " +
+        "and saved records stay encrypted on your device inside an AES-256 SQLCipher vault by default. No forced " +
+        "account is required to read or analyze documents. Opt-in primary-source portal verification stays OFF until " +
+        "you explicitly trigger it and never sends your personal notes.\n\n" +
+        "2. Strictly Non-Partisan Civic Charter ([U] > [T] > [A]): Rashtreeya separates verified official records [T] " +
         "(Gazettes, Parliament Bills, Budgets, Court Judgments) from commentary [A], presents steel-manned " +
         "proponents' and critics' perspectives side by side, and never endorses parties, candidates, or opaque " +
         "partisan bias scores.\n\n" +
-        "3. User-Controlled Post-Quantum Backups (CNSA 2.0): Choose This Device (Local), Apple iCloud Drive, " +
-        "Google Drive, Microsoft OneDrive, or any Custom Folder. Backups are sealed with INNVTKE1 " +
-        "(ML-KEM-1024 + HKDF-SHA-512 + AES-256-GCM) and signed with FIPS 204 ML-DSA-87 before touching disk. " +
-        "Future optional Innvt One Cloud Sync (Paid Subscription) will be delivered exclusively via Innvt Framework.\n\n" +
-        "4. Informational Purpose Only: Rashtreeya supports informed citizenship and does not provide legal, " +
-        "financial, or voting advice.";
+        "3. User-Controlled Post-Quantum Backups (CNSA 2.0): Save encrypted backups to This Device (Local), Apple " +
+        "iCloud Drive, Google Drive, Microsoft OneDrive, or any folder you trust. Every backup is sealed with " +
+        "INNVTKE1 (ML-KEM-1024 + HKDF-SHA-512 + AES-256-GCM) and signed with FIPS 204 ML-DSA-87 before touching " +
+        "disk. Optional future cloud sync remains strictly opt-in.\n\n" +
+        "4. Zero Ads, Zero Hidden Tracking & Informational Purpose: Rashtreeya never profiles your civic reading for " +
+        "advertising or sells data to third parties. Content supports informed citizenship and does not constitute " +
+        "legal, financial, or voting advice.";
 
     private readonly string _stateDirectory;
     private readonly string _localVaultRoot;
@@ -144,16 +148,37 @@ public sealed class RashtreeyaOnboardingCoordinator
         {
             new InnvtOnboardingStoryItem(
                 "shield",
-                "Constitutional Rights & Verified Data",
-                "Decode Bills, Gazettes & Budgets with verbatim [T] citations — zero partisan endorsements."),
+                "Primary Laws & Verified Records",
+                "Decode Parliament Bills, Gazettes & Budgets with verbatim official citations — zero party endorsements."),
             new InnvtOnboardingStoryItem(
                 "document",
-                "Constituency Literacy in 22 Languages",
-                "Read between the lines across all 22 Indian languages + English, with automatic RTL."),
+                "Read Between the Lines in 22 Languages",
+                "Explore balanced proponents' and critics' perspectives across all 22 Indian languages + English, with automatic RTL."),
             new InnvtOnboardingStoryItem(
-                "sparkles",
-                "Local-First & Post-Quantum Safe",
-                "Encrypted SQLCipher vault and CNSA 2.0 ML-KEM-1024 + ML-DSA-87 backups you control."),
+                "lock-filled",
+                "Local-First & Post-Quantum Backups",
+                "Encrypted on your device by default, with opt-in official source checks and CNSA 2.0 backups you control."),
+        });
+
+    public static IReadOnlyList<InnvtTermsHighlight> BuildTermsHighlights() =>
+        Array.AsReadOnly(new[]
+        {
+            new InnvtTermsHighlight(
+                "lock-filled",
+                "Encrypted on your device",
+                "Your civic briefs, policy breakdowns, and saved notes stay encrypted locally in SQLCipher by default."),
+            new InnvtTermsHighlight(
+                "shield",
+                "Strictly non-partisan charter",
+                "Primary official records stay separate from commentary, with balanced perspectives and zero endorsements."),
+            new InnvtTermsHighlight(
+                "devices",
+                "Opt-in verification & backup choice",
+                "Official portal verification stays off until you trigger it; back up locally or via iCloud, Google Drive, OneDrive, or a custom folder."),
+            new InnvtTermsHighlight(
+                "verified-user-filled",
+                "Zero ads or hidden tracking",
+                "No advertising profiles, no forced accounts, and full ownership to export or move your backups anytime."),
         });
 
     public static InnvtWhatsNewRelease BuildWhatsNewRelease(string appVersion = CurrentAppVersion)
@@ -463,6 +488,34 @@ public sealed class RashtreeyaOnboardingCoordinator
         _contractStore.Save(next);
     }
 #endif
+
+    /// <summary>
+    /// Builds Apache-2.0 <see cref="InnvtContractTermsSummaryOptions"/> matching Rashtreeya's Wave 37
+    /// Google-style scannable Terms &amp; Privacy highlights across <c>OpenSource</c> and <c>LocalSource</c> builds.
+    /// </summary>
+    public static InnvtContractTermsSummaryOptions BuildOpenSourceTermsSummaryOptions() => new(
+        SummaryText: TermsSummary,
+        FullTermsBody: FullAgreementText,
+        FullTermsUrl: FullTermsUrl,
+        Highlights: Array.AsReadOnly(new[]
+        {
+            new InnvtContractTermsHighlight(
+                "lock-filled",
+                "Encrypted on your device",
+                "Your civic briefs, policy breakdowns, and saved notes stay encrypted locally in SQLCipher by default."),
+            new InnvtContractTermsHighlight(
+                "shield",
+                "Strictly non-partisan charter",
+                "Primary official records stay separate from commentary, with balanced perspectives and zero endorsements."),
+            new InnvtContractTermsHighlight(
+                "devices",
+                "Opt-in verification & backup choice",
+                "Official portal verification stays off until you trigger it; back up locally or via iCloud, Google Drive, OneDrive, or a custom folder."),
+            new InnvtContractTermsHighlight(
+                "verified-user-filled",
+                "Zero ads or hidden tracking",
+                "No advertising profiles, no forced accounts, and full ownership to export or move your backups anytime."),
+        }));
 
     /// <summary>
     /// Creates an Apache-2.0 contract gate backed by <see cref="FileInnvtContractOnboardingStore"/>

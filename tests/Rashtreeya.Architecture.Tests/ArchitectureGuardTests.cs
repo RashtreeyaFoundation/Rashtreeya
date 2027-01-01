@@ -71,12 +71,28 @@ public sealed class ArchitectureGuardTests
 
         Assert.Contains("avares://Innvt.Framework.Design/Themes/RashtreeyaBrandTokens.axaml", appAxaml, StringComparison.Ordinal);
         Assert.Contains("avares://Innvt.Framework.Avalonia/Themes/InnvtSpatialShell.axaml", appAxaml, StringComparison.Ordinal);
+        Assert.Contains("avares://Innvt.Framework.Avalonia/Themes/DisclosureAndNotice.axaml", appAxaml, StringComparison.Ordinal);
         Assert.Contains("<fw:InnvtSpatialShell", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("<onboarding:InnvtStartupGateOverlayHost", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("<fw:InnvtStartupRecoveryHost", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("CanRestoreFromBackup=", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("BackupSummaryPreview=", mainShellAxaml, StringComparison.Ordinal);
         Assert.Contains("RestoreFromBackupCommand=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("TermsHighlights=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("FullTermsBody=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("FullTermsUrl=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("IsFullTermsOpen=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnboardingGateOverlay", mainShellAxaml, StringComparison.Ordinal);
+
+        // Wave 37: zero template placeholder or contradictory "Private & Offline" phrasing in src/
+        foreach (var srcFile in Directory.EnumerateFiles(Path.Combine(appRoot, "src"), "*.*", SearchOption.AllDirectories))
+        {
+            if (Path.GetExtension(srcFile) is not (".cs" or ".axaml"))
+                continue;
+            var text = File.ReadAllText(srcFile);
+            Assert.DoesNotContain("Pre-Release Template", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Private & Offline", text, StringComparison.OrdinalIgnoreCase);
+        }
 
         var coordinatorCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Onboarding", "RashtreeyaOnboardingCoordinator.cs"));
         Assert.Contains("ResetForFreshStart", coordinatorCs, StringComparison.Ordinal);
