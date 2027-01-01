@@ -5,9 +5,9 @@
   "figmaFileKey": "K3eKFABfSvpKiOOY2hy8pc",
   "frameworkWave": "Wave 33 Lockstep + Step 24 Shared Onboarding, Backup Choice & What's New (2026-12-30 — InnvtOnboardingFlowHost, InnvtBackupPreferenceStep, InnvtWhatsNewDialog, InnvtOnboardingStateStore, InnvtBackupLocationResolver, InnvtOssOnboardingView + Innvt.ConsumerMode.props + CNSA 2.0 BouncyCastlePqcCryptoProvider 2.7.0 + LIVE native Rust ava_memkernel_* + ava_firecrawl_* 19/19 exports)",
   "frameworkRootPath": "../../../Framework",
-  "frameworkPublicSourceJsonSha256": "070ab0bee9bdcba14c150d1235422be14ca8fe8dcf08b0410744fb89aae0153f",
-  "frameworkPublicSourceBytes": 176085,
-  "frameworkPublicSourceFileCount": 911,
+  "frameworkPublicSourceJsonSha256": "077e1b3968c83fbb1b3594026e1ceb75ee0d29b57eab42cb4342bc0188ac2772",
+  "frameworkPublicSourceBytes": 175204,
+  "frameworkPublicSourceFileCount": 902,
   "frameworkDesignTokensJsonSha256": "75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd",
   "avaNativeOsxArm64": {
     "relativePath": "artifacts/native/ava/osx-arm64/libava_mobile_ffi.dylib",

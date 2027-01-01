@@ -12,7 +12,7 @@ Rashtreeya incorporates third-party open-source libraries, fonts, and native com
 ## 1. Innvt Ecosystem Platform & Intelligence Components
 
 ### 1.1 Innvt Framework (`Innvt.Framework.*`, Wave 33)
-- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `070ab0bee9bdcba14c150d1235422be14ca8fe8dcf08b0410744fb89aae0153f`, `911` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
+- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `077e1b3968c83fbb1b3594026e1ceb75ee0d29b57eab42cb4342bc0188ac2772`, `902` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
 - **Consumed Modules:** Public OSS Apache-2.0 contracts (`Innvt.Framework.Contracts`, `Innvt.Framework.Contracts.Crypto`, `Innvt.Framework.Contracts.Avalonia`) plus official/local modules (`Innvt.Framework.Abstractions`, `Innvt.Framework.Core`, `Innvt.Framework.AI.Abstractions`, `Innvt.Framework.AI.Ava`, `Innvt.Framework.Design`, `Innvt.Framework.Avalonia`, `Innvt.Framework.Avalonia.Desktop`, `Innvt.Framework.Platform.Desktop`, `Innvt.Framework.Profile.Desktop`)
 - **License:** Apache License 2.0 (Public Contracts) & Innvt Foundation Proprietary Binary SDK (OfficialPackage)
 
