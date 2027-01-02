@@ -911,4 +911,181 @@ public sealed class RashtreeyaSpatialShellTests
                 Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public void Wave39_AnimatedHeroHalo_FrostedMedallions_PrunedLowText_DiagnosticCode_And_WidenedQuit_Render_Retina_2x()
+    {
+        var tempStateDir = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave39-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempStateDir);
+
+        static int WordCount(string? s) =>
+            string.IsNullOrWhiteSpace(s)
+                ? 0
+                : s.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Length;
+
+        try
+        {
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                // 1. Wave 39 Pruned Low-Text Discipline across Welcome, Terms, Backup & What's New
+                using var vm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0");
+                Assert.True(WordCount(vm.OnboardingSubtitle) <= 10, $"Welcome subtitle too wordy: {vm.OnboardingSubtitle}");
+                Assert.True(WordCount(vm.OnboardingTermsSummary) <= 10, $"Terms summary too wordy: {vm.OnboardingTermsSummary}");
+                foreach (var item in vm.OnboardingStoryItems)
+                {
+                    Assert.True(WordCount(item.Title) <= 4, $"Story title > 4 words: '{item.Title}'");
+                    Assert.True(WordCount(item.Subtitle) <= 8, $"Story caption > 8 words: '{item.Subtitle}'");
+                }
+                foreach (var bullet in vm.OnboardingTermsHighlights)
+                {
+                    Assert.True(WordCount(bullet.Title) <= 4, $"Terms bullet title > 4 words: '{bullet.Title}'");
+                    Assert.True(WordCount(bullet.Summary) <= 10, $"Terms bullet summary > 10 words: '{bullet.Summary}'");
+                }
+                Assert.True(WordCount(vm.ActiveWhatsNewRelease.Headline) <= 10);
+                foreach (var h in vm.ActiveWhatsNewRelease.Highlights)
+                {
+                    Assert.True(WordCount(h.Headline) <= 4, $"What's New headline > 4 words: '{h.Headline}'");
+                    Assert.True(WordCount(h.UserBenefit) <= 9, $"What's New benefit > 9 words: '{h.UserBenefit}'");
+                }
+
+                // 2. Step 1 Welcome: animated breathing hero halos + 44px frosted icon medallions + post-Show IsReducedMotion toggle
+                var view = new MainShellView { DataContext = vm };
+                using (var darkWelcome = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "22-desktop-wave39-visual-welcome-dark-2x.png")))
+                {
+                    Assert.Equal(2560, darkWelcome.Width);
+                    AssertNonBlankVisual(darkWelcome, "Desktop Dark Wave 39 Visual Welcome");
+                }
+
+                vm.ActiveTheme = ThemeVariant.Light;
+                using (var lightWelcome = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Light, Path.Combine(outDir, "23-desktop-wave39-visual-welcome-light-2x.png")))
+                {
+                    Assert.Equal(2560, lightWelcome.Width);
+                    AssertNonBlankVisual(lightWelcome, "Desktop Light Wave 39 Visual Welcome");
+                }
+                vm.ActiveTheme = ThemeVariant.Dark;
+
+                var liveWindow = new Window
+                {
+                    Width = 1280,
+                    Height = 800,
+                    RequestedThemeVariant = ThemeVariant.Dark,
+                    Content = view,
+                };
+                try
+                {
+                    liveWindow.Show();
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                    var centerpiece = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Grid>(), g => g.Name == "PART_HeroCenterpiece");
+                    var outerHalo = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Border>(), b => b.Name == "PART_HeroHaloOuter");
+                    var innerHalo = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Border>(), b => b.Name == "PART_HeroHaloInner");
+                    Assert.True(centerpiece.Bounds.Width >= 88d);
+                    Assert.True(outerHalo.Bounds.Width >= 88d);
+                    Assert.True(innerHalo.Bounds.Width >= 72d);
+
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var cardIcon = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Border>(), b => b.Name == $"PART_StoryCardIcon_{i}");
+                        Assert.True(cardIcon.Bounds.Width >= 40d, $"Expected frosted story icon medallion >= 40px, got {cardIcon.Bounds.Width}");
+                    }
+
+                    // Step 2 Backup: concise captions + compact 1-line Innvt One pill <= 56px
+                    vm.ActiveOnboardingStep = InnvtOnboardingStep.Backup;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    var innvtOneCard = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Border>(), b => b.Name == "PART_InnvtOneComingSoonCard");
+                    Assert.True(innvtOneCard.Bounds.Height <= 56d, $"Expected compact Innvt One pill <= 56px, got {innvtOneCard.Bounds.Height:F1}");
+
+                    // Step 3 Quick Start: single primary Finish CTA + single Back button (zero competing primary buttons)
+                    vm.ActiveOnboardingStep = InnvtOnboardingStep.ProductQuickStart;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    var finishBtn = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Button>(), b => b.Name == "PART_FinishButton");
+                    var quickBackBtn = Assert.Single(view.OnboardingHost.GetVisualDescendants().OfType<Button>(), b => b.Name == "PART_QuickStartBackButton");
+                    Assert.True(finishBtn.IsVisible);
+                    Assert.True(quickBackBtn.IsVisible);
+                    Assert.Contains("primary", finishBtn.Classes);
+
+                    // Post-Show IsReducedMotion toggle preserves ControlTheme stability
+                    var toggle = Assert.Single(view.OnboardingHost.GetLogicalDescendants().OfType<ToggleButton>(), t => t.Name == "PART_AgreementToggle");
+                    var originalTheme = toggle.Theme;
+                    view.OnboardingHost.IsReducedMotion = true;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.Same(originalTheme, toggle.Theme);
+                    view.OnboardingHost.IsReducedMotion = false;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.Same(originalTheme, toggle.Theme);
+                }
+                finally
+                {
+                    liveWindow.Content = null;
+                    liveWindow.Close();
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                }
+
+                // Render Wave 39 Step 2 Backup & What's New Retina 2x captures
+                vm.ActiveOnboardingStep = InnvtOnboardingStep.Backup;
+                using (var step2Bmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "24-desktop-wave39-backup-step-dark-2x.png")))
+                {
+                    Assert.Equal(2560, step2Bmp.Width);
+                    AssertNonBlankVisual(step2Bmp, "Desktop Dark Wave 39 Backup Step");
+                }
+
+                vm.CompleteOnboardingCommand.Execute(
+                    new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
+                vm.OpenWhatsNewFromSettingsCommand.Execute(null);
+                using (var whatsNewBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "25-desktop-wave39-whatsnew-dark-2x.png")))
+                {
+                    Assert.Equal(2560, whatsNewBmp.Width);
+                    AssertNonBlankVisual(whatsNewBmp, "Desktop Dark Wave 39 What's New Frosted Medallions");
+                }
+
+                // 3. Wave 39 Startup Recovery: structured non-secret DiagnosticCode + widened >= 96x40 Quit button
+                using var recoveryVm = RashtreeyaShellViewModel.CreateForStartupRecovery(
+                    InnvtStartupRecoveryReason.BackupAvailable,
+                    "SQLCipher header checksum mismatch; encrypted backup discovered.",
+                    tempStateDir,
+                    "0.1.0",
+                    backupSummaryPreview: "This Device (Local) · Today 10:15 AM");
+                Assert.Equal("BACKUP_RECOVERY_READY", recoveryVm.StartupRecoveryDiagnosticCode);
+
+                var recoveryView = new MainShellView { DataContext = recoveryVm };
+                Assert.Equal("BACKUP_RECOVERY_READY", recoveryView.RecoveryHost.DiagnosticCode);
+
+                var quitBtn = Assert.Single(
+                    recoveryView.RecoveryHost.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_QuitButton");
+                Assert.True(quitBtn.MinWidth >= 96d, $"Expected Wave 39 widened Quit MinWidth >= 96, got {quitBtn.MinWidth}");
+                Assert.True(quitBtn.MinHeight >= 40d, $"Expected Wave 39 Quit MinHeight >= 40, got {quitBtn.MinHeight}");
+
+                // Expand Technical Details to confirm structured non-secret DiagnosticCode StatusTag renders cleanly
+                recoveryView.RecoveryHost.IsTechnicalDetailsExpanded = true;
+                var diagTag = Assert.Single(
+                    recoveryView.RecoveryHost.GetLogicalDescendants().OfType<StatusTag>(),
+                    s => s.Name == "PART_DiagnosticCodeTag");
+                Assert.True(diagTag.IsVisible);
+                Assert.Equal("BACKUP_RECOVERY_READY", diagTag.Text);
+
+                using (var recBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    recoveryView, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "26-desktop-wave39-recovery-diagnostic-dark-2x.png")))
+                {
+                    Assert.Equal(2560, recBmp.Width);
+                    AssertNonBlankVisual(recBmp, "Desktop Dark Wave 39 Recovery DiagnosticCode & Widened Quit");
+                }
+
+                // DowngradeRequired maps cleanly to APP_UPDATE_REQUIRED
+                recoveryVm.EnterStartupRecovery(InnvtStartupRecoveryReason.DowngradeRequired, "Schema v99 > v2");
+                Assert.Equal("APP_UPDATE_REQUIRED", recoveryVm.StartupRecoveryDiagnosticCode);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempStateDir))
+                Directory.Delete(tempStateDir, recursive: true);
+        }
+    }
 }

@@ -3,7 +3,7 @@
 **Product:** Rashtreeya (*राष्ट्रीय* / *രാഷ്ട്രീയം*) — `com.rashtreeya.app` (Snap: `rashtreeya`)  
 **Version:** `0.1.0`  
 **First-Party License:** Apache License 2.0 (see `LICENSE` and `NOTICE`)  
-**Last Verified:** `2027-01-02` (Framework Wave 38 + Wave 38.1 Lockstep `4ead9262` + `.NET 10.0.405` + CNSA 2.0 `Innvt.Framework.Contracts.Crypto`)
+**Last Verified:** `2027-01-02` (Framework Wave 39 Lockstep `4fed5be1` + `.NET 10.0.405` + CNSA 2.0 `Innvt.Framework.Contracts.Crypto`)
 
 Rashtreeya incorporates third-party open-source libraries, fonts, and native components. Every upstream dependency retains its original copyright, license, and attribution notice without relicensing.
 
@@ -11,8 +11,8 @@ Rashtreeya incorporates third-party open-source libraries, fonts, and native com
 
 ## 1. Innvt Ecosystem Platform & Intelligence Components
 
-### 1.1 Innvt Framework (`Innvt.Framework.*`, Wave 38 + Wave 38.1)
-- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `59d52adb616d3544bdea894c5c1a2620cb8e591f0023890d19fe2a4d0b71ca13`, `920` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
+### 1.1 Innvt Framework (`Innvt.Framework.*`, Wave 39)
+- **Version / Pin:** `0.1.0-alpha.1` (`eng/PublicSource.json` SHA-256 `f07867f401bb0322be5a4ebf17c3e4eb265b40aa31034101df27ffd5a9872691`, `921` files; `design/tokens.json` SHA-256 `75f6e6a4ae973c4622d500d299fe78c7809448becfc717072b198aa8029176dd`)
 - **Consumed Modules:** Public OSS Apache-2.0 contracts (`Innvt.Framework.Contracts`, `Innvt.Framework.Contracts.Crypto`, `Innvt.Framework.Contracts.Avalonia`) plus official/local modules (`Innvt.Framework.Abstractions`, `Innvt.Framework.Core`, `Innvt.Framework.AI.Abstractions`, `Innvt.Framework.AI.Ava`, `Innvt.Framework.Design`, `Innvt.Framework.Avalonia`, `Innvt.Framework.Avalonia.Desktop`, `Innvt.Framework.Platform.Desktop`, `Innvt.Framework.Profile.Desktop`)
 - **License:** Apache License 2.0 (Public Contracts) & Innvt Foundation Proprietary Binary SDK (OfficialPackage)
 

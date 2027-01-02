@@ -43,10 +43,10 @@ public sealed class RashtreeyaOnboardingCoordinator
 
     public const string WelcomeHeadline = "Read the record. See every side.";
     public const string WelcomeSubtitle =
-        "Calm, non-partisan civic literacy across 22 Indian languages — primary laws, budgets, and speeches decoded clearly on your device.";
+        "Calm, non-partisan civic literacy in 22 Indian languages.";
 
     public const string TermsSummary =
-        "Local-first, encrypted on your device, and strictly non-partisan. Review Terms & Privacy.";
+        "Private on your device and strictly non-partisan.";
 
     public const string FullAgreementText =
         "Rashtreeya Terms of Service, Privacy Policy & Strictly Non-Partisan Charter (v2026.1)\n" +
@@ -186,16 +186,16 @@ public sealed class RashtreeyaOnboardingCoordinator
         {
             new InnvtOnboardingStoryItem(
                 "shield",
-                "Primary Laws & Verified Records",
-                "Decode Parliament Bills, Gazettes & Budgets with verbatim official citations — zero party endorsements."),
+                "Verified Primary Records",
+                "Official bills, budgets, and court texts."),
             new InnvtOnboardingStoryItem(
                 "document",
-                "Read Between the Lines in 22 Languages",
-                "Explore balanced proponents' and critics' perspectives across all 22 Indian languages + English, with automatic RTL."),
+                "22 Indian Languages",
+                "Balanced views with automatic RTL support."),
             new InnvtOnboardingStoryItem(
                 "lock-filled",
-                "Local-First & Post-Quantum Backups",
-                "Encrypted on your device by default, with opt-in official source checks and CNSA 2.0 backups you control."),
+                "Encrypted & Local-First",
+                "Private workspace with backups you control."),
         });
 
     public static IReadOnlyList<InnvtTermsHighlight> BuildTermsHighlights() =>
@@ -204,19 +204,19 @@ public sealed class RashtreeyaOnboardingCoordinator
             new InnvtTermsHighlight(
                 "lock-filled",
                 "Encrypted on your device",
-                "Your civic briefs, policy breakdowns, and saved notes stay encrypted locally in SQLCipher by default."),
+                "Civic briefs and notes stay private by default."),
             new InnvtTermsHighlight(
                 "shield",
-                "Strictly non-partisan charter",
-                "Primary official records stay separate from commentary, with balanced perspectives and zero endorsements."),
+                "Strictly non-partisan",
+                "Primary records stay separate from commentary."),
             new InnvtTermsHighlight(
                 "devices",
-                "Opt-in verification & backup choice",
-                "Official portal verification stays off until you trigger it; back up locally or via iCloud, Google Drive, OneDrive, or a custom folder."),
+                "Backups you control",
+                "Choose local storage, iCloud, Google Drive, or OneDrive."),
             new InnvtTermsHighlight(
                 "verified-user-filled",
-                "Zero ads or hidden tracking",
-                "No advertising profiles, no forced accounts, and full ownership to export or move your backups anytime."),
+                "Zero ads or tracking",
+                "No forced accounts; move your backups anytime."),
         });
 
     public static InnvtWhatsNewRelease BuildWhatsNewRelease(string appVersion = CurrentAppVersion)
@@ -224,24 +224,24 @@ public sealed class RashtreeyaOnboardingCoordinator
         var ver = string.IsNullOrWhiteSpace(appVersion) ? CurrentAppVersion : appVersion.Trim();
         return new InnvtWhatsNewRelease(
             appVersion: ver,
-            headline: "Calm civic literacy, post-quantum encrypted backups you control, and read-only constitutional references.",
+            headline: "Calm civic literacy with backups you control.",
             highlights: new[]
             {
                 new InnvtWhatsNewHighlight(
                     "shield",
-                    "Encrypted Backup Choice You Control",
-                    "Back up your civic vault to This Device, iCloud Drive, Google Drive, OneDrive, or any folder with CNSA 2.0 INNVTKE1 + ML-DSA-87 encryption."),
+                    "Live Backup Switching",
+                    "Move encrypted backups safely between folders anytime."),
                 new InnvtWhatsNewHighlight(
                     "document",
-                    "22 Scheduled Indian Languages + Auto RTL",
-                    "Read bills, budgets, and statement analyses in your language with automatic right-to-left layout mirroring for Urdu, Kashmiri, and Sindhi."),
+                    "22 Indian Languages",
+                    "Read laws clearly in your own language."),
                 new InnvtWhatsNewHighlight(
                     "sparkles",
-                    "Read-Only Constitutional Concept Codex",
-                    "Open 16 verified constitutional concepts via rashtreeya://concept/<slug> without ever modifying your private vault."),
+                    "Constitutional Codex",
+                    "Open verified constitutional references offline in one tap."),
             },
             technicalReleaseNotes:
-                $"Rashtreeya v{ver} · Wave 33 Shared Zero-Flash 3-State Onboarding · NSA CNSA 2.0 INNVTKE1 (ML-KEM-1024 + HKDF-SHA-512 + AES-256-GCM) & ML-DSA-87 (rashtreeya-backup-v1) · SQLCipher 4.19.0 · MemKernel U > T > A · 3-Mode OpenSource/OfficialPackage/LocalSource boundary.");
+                $"Rashtreeya v{ver} · Wave 39 Visual-First Onboarding & Recovery · NSA CNSA 2.0 INNVTKE1 (ML-KEM-1024 + HKDF-SHA-512 + AES-256-GCM) & ML-DSA-87 (rashtreeya-backup-v1) · SQLCipher 4.19.0 · MemKernel U > T > A · 3-Mode OpenSource/OfficialPackage/LocalSource boundary.");
     }
 
     public InnvtStartupRouteDecision EvaluateStartupRoute(
@@ -360,12 +360,12 @@ public sealed class RashtreeyaOnboardingCoordinator
                 InnvtBackupProvider.LocalOnly => item with
                 {
                     DisplayName = "This Device (Local)",
-                    Subtitle = "Encrypted INNVTKE1 vault backups stored privately on this device",
+                    Subtitle = "Private local backups",
                 },
                 InnvtBackupProvider.InnvtOneFuture => item with
                 {
                     DisplayName = "Innvt One Cloud Sync",
-                    Subtitle = "Coming Soon — Paid Subscription (delivered exclusively via Innvt Framework)",
+                    Subtitle = "Coming Soon",
                     IsDetected = false,
                     SuggestedDirectoryPath = null,
                     IsComingSoon = true,
@@ -807,19 +807,19 @@ public sealed class RashtreeyaOnboardingCoordinator
             new InnvtContractTermsHighlight(
                 "lock-filled",
                 "Encrypted on your device",
-                "Your civic briefs, policy breakdowns, and saved notes stay encrypted locally in SQLCipher by default."),
+                "Civic briefs and notes stay private by default."),
             new InnvtContractTermsHighlight(
                 "shield",
-                "Strictly non-partisan charter",
-                "Primary official records stay separate from commentary, with balanced perspectives and zero endorsements."),
+                "Strictly non-partisan",
+                "Primary records stay separate from commentary."),
             new InnvtContractTermsHighlight(
                 "devices",
-                "Opt-in verification & backup choice",
-                "Official portal verification stays off until you trigger it; back up locally or via iCloud, Google Drive, OneDrive, or a custom folder."),
+                "Backups you control",
+                "Choose local storage, iCloud, Google Drive, or OneDrive."),
             new InnvtContractTermsHighlight(
                 "verified-user-filled",
-                "Zero ads or hidden tracking",
-                "No advertising profiles, no forced accounts, and full ownership to export or move your backups anytime."),
+                "Zero ads or tracking",
+                "No forced accounts; move your backups anytime."),
         }));
 
     /// <summary>

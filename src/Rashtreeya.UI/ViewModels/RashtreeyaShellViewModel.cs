@@ -51,8 +51,10 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     [ObservableProperty] private InnvtStartupRecoveryReason _startupRecoveryReason = InnvtStartupRecoveryReason.ProfileCorruptOrLocked;
     [ObservableProperty] private string _startupRecoveryTitle = "We couldn't open your saved workspace";
     [ObservableProperty] private string _startupRecoverySummary =
-        "Your saved files on this device haven't been changed. You can try again, restore from an encrypted backup, or quit.";
+        "Your saved files are untouched. Try again, restore from a backup, or quit.";
     [ObservableProperty] private string _startupRecoveryDiagnostics = string.Empty;
+    [ObservableProperty] private string _startupRecoveryDiagnosticCode =
+        InnvtStartupRecoveryHost.ResolveDefaultDiagnosticCode(InnvtStartupRecoveryReason.ProfileCorruptOrLocked);
     [ObservableProperty] private bool _canRetryStartupRecovery = true;
     [ObservableProperty] private bool _canRestoreFromBackup;
     [ObservableProperty] private string? _startupRecoveryBackupSummary;
@@ -357,10 +359,10 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             CanRestoreFromBackup = false;
             StartupRecoveryBackupSummary = null;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
-                ? "Update Rashtreeya to open this workspace"
+                ? "Update Rashtreeya to continue"
                 : calmTitle.Trim();
             StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
-                ? "This local data was saved by a newer version of Rashtreeya. Your files are safe and untouched — install the latest version to continue without losing any data."
+                ? "This workspace was saved by a newer version of Rashtreeya. Your files are safe — install the latest version."
                 : calmSummary.Trim();
         }
         else if (reason == InnvtStartupRecoveryReason.MigrationFailedRestored)
@@ -370,10 +372,10 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
             CanRestoreFromBackup = hasBackup;
             StartupRecoveryBackupSummary = hasBackup ? discoveredBackup : null;
             StartupRecoveryTitle = string.IsNullOrWhiteSpace(calmTitle)
-                ? "Update paused — your Rashtreeya data is safe"
+                ? "Update paused — your data is safe"
                 : calmTitle.Trim();
             StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
-                ? "A workspace update could not finish cleanly, so Rashtreeya automatically restored your pre-update copy with zero data loss. You can try again or inspect technical details."
+                ? "Rashtreeya restored your previous copy with zero data loss. Try again or check details."
                 : calmSummary.Trim();
         }
         else if (reason == InnvtStartupRecoveryReason.BackupAvailable)
@@ -388,7 +390,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
                 ? "Restore your Rashtreeya workspace"
                 : calmTitle.Trim();
             StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
-                ? "Your saved workspace couldn't be opened, but an encrypted backup is ready to restore. Your files remain safe and unchanged."
+                ? "An encrypted backup is ready to restore cleanly. Your existing files remain untouched."
                 : calmSummary.Trim();
         }
         else
@@ -402,11 +404,12 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
                 : calmTitle.Trim();
             StartupRecoverySummary = string.IsNullOrWhiteSpace(calmSummary)
                 ? (hasBackup
-                    ? "Your saved files on this device haven't been changed. You can restore from your latest encrypted backup, try again, or quit."
-                    : "Your saved files on this device haven't been changed. You can try again, review technical details, or quit.")
+                    ? "Your saved files are untouched. Restore from backup, try again, or quit."
+                    : "Your saved files are untouched. Try again, check details, or quit.")
                 : calmSummary.Trim();
         }
 
+        StartupRecoveryDiagnosticCode = InnvtStartupRecoveryHost.ResolveDefaultDiagnosticCode(reason);
         StartupRecoveryDiagnostics = technicalDiagnostics?.Trim() ?? string.Empty;
         StartupRecoveryStatusMessage = null;
         IsStartupRecoveryBusy = false;

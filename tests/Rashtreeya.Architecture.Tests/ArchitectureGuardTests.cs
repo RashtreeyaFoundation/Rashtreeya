@@ -118,10 +118,15 @@ public sealed class ArchitectureGuardTests
         var mainWindowAxaml = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "MainWindow.axaml"));
         var mainWindowCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "MainWindow.axaml.cs"));
         var mainShellCs = File.ReadAllText(Path.Combine(uiRoot, "Views", "MainShellView.axaml.cs"));
+        var shellVmCs = File.ReadAllText(Path.Combine(uiRoot, "ViewModels", "RashtreeyaShellViewModel.cs"));
         Assert.Contains("MinWidth=\"480\"", mainWindowAxaml, StringComparison.Ordinal);
         Assert.Contains("MinHeight=\"480\"", mainWindowAxaml, StringComparison.Ordinal);
         Assert.Contains("InnvtWindowChrome.ApplyDesktopWindowDefaults", mainWindowCs, StringComparison.Ordinal);
         Assert.Contains("InnvtOverlayDragHelper.AttachBackdropWindowDrag", mainShellCs, StringComparison.Ordinal);
+
+        // Wave 39: structured non-secret DiagnosticCode on recovery + zero-cognitive-load concise copy
+        Assert.Contains("DiagnosticCode=", mainShellAxaml, StringComparison.Ordinal);
+        Assert.Contains("ResolveDefaultDiagnosticCode", shellVmCs, StringComparison.Ordinal);
 
         var vaultStoreCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Storage", "RashtreeyaVaultStore.cs"));
         Assert.Contains("InnvtDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);

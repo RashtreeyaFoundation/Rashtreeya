@@ -341,13 +341,14 @@
     </fw:InnvtSpatialShell>
       </onboarding:InnvtStartupGateOverlayHost.WorkspaceContent>
 
-      <!-- Wave 36 Calm Zero-Garbage Startup Recovery Host (MaxWidth=580, plain English, Restore from Backup, Downgrade Protection, collapsed Technical details) -->
+      <!-- Wave 39 Calm Zero-Garbage Startup Recovery Host (MaxWidth=580, plain English, DiagnosticCode, widened 96x40 Quit, Restore from Backup, Downgrade Protection) -->
       <onboarding:InnvtStartupGateOverlayHost.StartupRecoveryContent>
         <fw:InnvtStartupRecoveryHost x:Name="StartupRecoveryHost"
                                      AppDisplayName="Rashtreeya"
                                      Reason="{Binding StartupRecoveryReason}"
                                      ErrorTitle="{Binding StartupRecoveryTitle}"
                                      ErrorSummary="{Binding StartupRecoverySummary}"
+                                     DiagnosticCode="{Binding StartupRecoveryDiagnosticCode}"
                                      DetailDiagnostics="{Binding StartupRecoveryDiagnostics}"
                                      CanRetry="{Binding CanRetryStartupRecovery}"
                                      CanRestoreFromBackup="{Binding CanRestoreFromBackup}"
@@ -383,8 +384,8 @@
                                     SelectedBackupProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
                                     BackupCustomPath="{Binding BackupCustomPath, Mode=TwoWay}"
                                     SelectedBackupCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
-                                    QuickStartTitle="Choose Your Civic Language"
-                                    QuickStartSubtitle="All 22 Scheduled Indian languages + English (automatic RTL for Urdu, Kashmiri &amp; Sindhi). Switch anytime in Settings."
+                                    QuickStartTitle="Choose your language"
+                                    QuickStartSubtitle="22 Indian languages + English. Switch anytime."
                                     FinishButtonText="Enter Rashtreeya"
                                     IsSolid="{Binding IsSolidGlass}"
                                     CompleteCommand="{Binding CompleteOnboardingCommand}"
