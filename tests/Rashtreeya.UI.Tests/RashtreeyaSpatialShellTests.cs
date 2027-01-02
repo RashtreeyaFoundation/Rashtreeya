@@ -695,6 +695,44 @@ public sealed class RashtreeyaSpatialShellTests
                 Assert.False(view.OnboardingHost.IsFullTermsOpen);
                 Assert.False(vm.IsOnboardingFullTermsOpen);
                 Assert.True(vm.IsOnboardingGateActive);
+
+                // 5. Wave 37.1 (49260f49): post-Show() live IsReducedMotion toggle (true -> false -> true) MUST NOT throw
+                var liveWindow = new Window
+                {
+                    Width = 1280,
+                    Height = 800,
+                    RequestedThemeVariant = ThemeVariant.Dark,
+                    Content = view,
+                };
+                try
+                {
+                    liveWindow.Show();
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                    view.OnboardingHost.IsReducedMotion = true;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.True(view.OnboardingHost.IsReducedMotion);
+
+                    view.OnboardingHost.IsReducedMotion = false;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.False(view.OnboardingHost.IsReducedMotion);
+
+                    view.OnboardingHost.IsReducedMotion = true;
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.True(view.OnboardingHost.IsReducedMotion);
+
+                    // Disclosure toggle remains responsive after live IsReducedMotion hot-toggles
+                    var wasExpanded = agreementBody.IsVisible;
+                    agreementToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(!wasExpanded, agreementBody.IsVisible);
+                }
+                finally
+                {
+                    liveWindow.Content = null;
+                    liveWindow.Close();
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                }
             });
         }
         finally
