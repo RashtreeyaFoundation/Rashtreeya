@@ -8,9 +8,13 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
+using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.Avalonia.Controls;
 using Innvt.Framework.Avalonia.Controls.Onboarding;
+using Innvt.Framework.Avalonia.Presentation;
 using Rashtreeya.UI.Controls;
 using Rashtreeya.UI.ViewModels;
 
@@ -55,6 +59,12 @@ public partial class MainShellView : UserControl
         SizeChanged += (_, _) => SyncCompactLayoutState();
         DataContextChanged += (_, _) => SyncCompactLayoutState();
 
+        // Wave 38.1: shared backdrop window drag helper (ignores interactive controls automatically).
+        InnvtOverlayDragHelper.AttachBackdropWindowDrag(ModalBackdropScrim);
+
+        // Wave 38: native OS folder picker for Step 2 onboarding Custom Folder browse button.
+        OnboardingFlowHost.BrowseFolderCommand = new AsyncRelayCommand(PickOnboardingBackupFolderAsync);
+
         AddHandler(KeyDownEvent, OnShellKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -63,7 +73,27 @@ public partial class MainShellView : UserControl
     public InnvtStartupRecoveryHost RecoveryHost => StartupRecoveryHost;
     public InnvtOnboardingFlowHost OnboardingHost => OnboardingFlowHost;
     public InnvtWhatsNewDialog WhatsNewDialog => WhatsNewOverlay;
-    public InnvtBackupPreferenceStep SettingsBackupStep => SettingsBackupPreferenceStep;
+    public VaultSettingsView VaultSettings => VaultSettingsViewHost;
+    public InnvtBackupDestinationSettingsView SettingsBackupDestinationView => VaultSettingsViewHost.BackupDestinationView;
+
+    private async Task PickOnboardingBackupFolderAsync()
+    {
+        var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storage is null || !storage.CanPickFolder)
+            return;
+
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose Encrypted Backup Folder",
+            AllowMultiple = false,
+        });
+        var picked = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            OnboardingFlowHost.SelectedBackupProvider = InnvtBackupProvider.CustomFolder;
+            OnboardingFlowHost.BackupCustomPath = picked;
+        }
+    }
 
     private void OnShellKeyDown(object? sender, KeyEventArgs e)
     {

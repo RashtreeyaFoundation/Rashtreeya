@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Rashtreeya / Innvt contributors.
 
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Innvt.Framework.Contracts.Onboarding;
 using Rashtreeya.Core.Contracts;
 using Rashtreeya.Infrastructure.Storage;
@@ -65,8 +67,20 @@ public sealed class RashtreeyaOnboardingCoordinator
         "advertising or sells data to third parties. Content supports informed citizenship and does not constitute " +
         "legal, financial, or voting advice.";
 
+    private static readonly JsonSerializerOptions BackupManifestJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = false,
+    };
+
+    private const string ProfileBackupKeyFileName = "vault-backup.key";
+
     private readonly string _stateDirectory;
     private readonly string _localVaultRoot;
+    private readonly string _liveVaultDirectory;
+    private readonly bool _isEphemeral;
+    private readonly string? _ephemeralPassphrase;
     private readonly RashtreeyaPqcBackupService _pqcBackupService;
 
 #if !INNVT_FRAMEWORK_OPENSOURCE
@@ -83,7 +97,9 @@ public sealed class RashtreeyaOnboardingCoordinator
         string localVaultRoot,
         IInnvtBackupEnvironmentProbe? environmentProbe = null,
         RashtreeyaPqcBackupService? pqcBackupService = null,
-        string? stateDirectory = null)
+        string? stateDirectory = null,
+        string? liveVaultDirectory = null,
+        bool isEphemeral = false)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrWhiteSpace(localVaultRoot);
@@ -93,6 +109,11 @@ public sealed class RashtreeyaOnboardingCoordinator
         _stateDirectory = string.IsNullOrWhiteSpace(stateDirectory)
             ? Path.GetDirectoryName(_localVaultRoot) ?? _localVaultRoot
             : Path.GetFullPath(stateDirectory);
+        _liveVaultDirectory = string.IsNullOrWhiteSpace(liveVaultDirectory)
+            ? Path.Combine(_stateDirectory, "live-vault")
+            : Path.GetFullPath(liveVaultDirectory);
+        _isEphemeral = isEphemeral;
+        _ephemeralPassphrase = isEphemeral ? $"rashtreeya-ephemeral-{Guid.NewGuid():N}" : null;
         _locationResolver = new InnvtBackupLocationResolver(environmentProbe);
         _pqcBackupService = pqcBackupService ?? new RashtreeyaPqcBackupService();
     }
@@ -100,13 +121,15 @@ public sealed class RashtreeyaOnboardingCoordinator
     public InnvtOnboardingState CurrentState => _gate.CurrentState;
     public string StateDirectory => _stateDirectory;
     public string LocalVaultRoot => _localVaultRoot;
+    public string LiveVaultDirectory => _liveVaultDirectory;
     public RashtreeyaPqcBackupService PqcBackupService => _pqcBackupService;
 
     public static RashtreeyaOnboardingCoordinator CreatePersistent(
         string? stateDirectory = null,
         string? localVaultRoot = null,
         IInnvtBackupEnvironmentProbe? environmentProbe = null,
-        RashtreeyaPqcBackupService? pqcBackupService = null)
+        RashtreeyaPqcBackupService? pqcBackupService = null,
+        string? liveVaultDirectory = null)
     {
         var resolvedStateDir = string.IsNullOrWhiteSpace(stateDirectory)
             ? GetDefaultStateDirectory()
@@ -116,7 +139,14 @@ public sealed class RashtreeyaOnboardingCoordinator
             : Path.GetFullPath(localVaultRoot);
 
         var store = new InnvtOnboardingStateStore(resolvedStateDir);
-        return new RashtreeyaOnboardingCoordinator(store, resolvedVaultRoot, environmentProbe, pqcBackupService, resolvedStateDir);
+        return new RashtreeyaOnboardingCoordinator(
+            store,
+            resolvedVaultRoot,
+            environmentProbe,
+            pqcBackupService,
+            resolvedStateDir,
+            liveVaultDirectory,
+            isEphemeral: false);
     }
 
     /// <summary>
@@ -139,8 +169,16 @@ public sealed class RashtreeyaOnboardingCoordinator
             BackupCadence = InnvtBackupCadence.Daily,
         });
 
-        var tempVaultRoot = Path.Combine(Path.GetTempPath(), "rashtreeya-ephemeral-vault");
-        return new RashtreeyaOnboardingCoordinator(store, tempVaultRoot, environmentProbe, pqcBackupService);
+        var tempStateRoot = Path.Combine(Path.GetTempPath(), "rashtreeya-ephemeral-state");
+        var tempVaultRoot = Path.Combine(tempStateRoot, "vault");
+        return new RashtreeyaOnboardingCoordinator(
+            store,
+            tempVaultRoot,
+            environmentProbe,
+            pqcBackupService,
+            stateDirectory: tempStateRoot,
+            liveVaultDirectory: Path.Combine(tempStateRoot, "live-vault"),
+            isEphemeral: true);
     }
 
     public static IReadOnlyList<InnvtOnboardingStoryItem> BuildCivicStoryItems() =>
@@ -282,6 +320,7 @@ public sealed class RashtreeyaOnboardingCoordinator
             try
             {
                 var found = Directory.EnumerateFiles(dir, "*.innvtke1.json", SearchOption.TopDirectoryOnly)
+                    .Concat(Directory.EnumerateFiles(dir, InnvtBackupArchiveManifest.FileName, SearchOption.TopDirectoryOnly))
                     .Select(p => new FileInfo(p))
                     .OrderByDescending(static f => f.LastWriteTimeUtc)
                     .ThenByDescending(static f => f.Name, StringComparer.Ordinal)
@@ -357,6 +396,265 @@ public sealed class RashtreeyaOnboardingCoordinator
                 _localVaultRoot,
                 customFolderPath: null);
         }
+    }
+
+    public string ResolveDirectoryForProvider(
+        InnvtBackupProvider provider,
+        string? customFolderPath = null) =>
+        _locationResolver.ResolveBackupDirectory(
+            provider,
+            AppFolderName,
+            _localVaultRoot,
+            customFolderPath);
+
+    public RashtreeyaBackupSnapshotTransferAdapter CreateBackupSnapshotAdapter(
+        string? explicitPassphrase = null,
+        string appVersion = CurrentAppVersion) =>
+        new(string.IsNullOrWhiteSpace(explicitPassphrase) ? LoadOrCreateProfileBackupPassphrase() : explicitPassphrase, appVersion);
+
+    public InnvtBackupDestinationMigrationCoordinator CreateBackupMigrationCoordinator(
+        IBackupSnapshotTransferAdapter? adapter = null,
+        IBackupDestinationProbe? probe = null,
+        IBackupScheduledSyncPauseHandle? pauseHandle = null,
+        string? explicitPassphrase = null,
+        string appVersion = CurrentAppVersion)
+    {
+        var resolvedAdapter = adapter ?? CreateBackupSnapshotAdapter(explicitPassphrase, appVersion);
+        var journalStore = new FileBackupMigrationJournalStore(_stateDirectory);
+        return new InnvtBackupDestinationMigrationCoordinator(resolvedAdapter, journalStore, probe, pauseHandle);
+    }
+
+    public InnvtBackupMigrationRequest BuildBackupMigrationRequest(
+        InnvtBackupProvider targetProvider,
+        string? targetCustomFolderPath,
+        InnvtBackupCadence targetCadence,
+        InnvtBackupOldDestinationDisposition oldDisposition = InnvtBackupOldDestinationDisposition.RemoveAfterVerifiedCommit,
+        InnvtBackupTargetConflictResolution conflictResolution = InnvtBackupTargetConflictResolution.Prompt,
+        string appVersion = CurrentAppVersion,
+        string? keyFingerprintSha256 = null,
+        string? explicitPassphrase = null)
+    {
+        var state = CurrentState;
+        var sourceDir = ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+        var targetDir = ResolveDirectoryForProvider(targetProvider, targetCustomFolderPath);
+        var fingerprint = string.IsNullOrWhiteSpace(keyFingerprintSha256)
+            ? CreateBackupSnapshotAdapter(explicitPassphrase, appVersion).KeyFingerprintSha256
+            : keyFingerprintSha256.Trim();
+
+        var committedCustomRoot = targetProvider == InnvtBackupProvider.CustomFolder
+            ? targetCustomFolderPath?.Trim()
+            : null;
+
+        return new InnvtBackupMigrationRequest
+        {
+            AppId = ApplicationId,
+            AppVersion = string.IsNullOrWhiteSpace(appVersion) ? CurrentAppVersion : appVersion.Trim(),
+            DatabaseSchemaVersion = RashtreeyaVaultStore.CurrentSchemaVersion,
+            KeyFingerprintSha256 = fingerprint,
+            LiveVaultDirectory = _liveVaultDirectory,
+            Source = new InnvtBackupEndpoint(state.BackupProvider, sourceDir, state.BackupCadence),
+            Target = new InnvtBackupEndpoint(targetProvider, targetDir, targetCadence),
+            OldDisposition = oldDisposition,
+            ConflictResolution = conflictResolution,
+            CommitPreferenceAsync = (endpoint, _) =>
+            {
+                UpdateBackupPreference(
+                    endpoint.Provider,
+                    endpoint.Provider == InnvtBackupProvider.CustomFolder ? committedCustomRoot : null,
+                    endpoint.Cadence);
+                return Task.CompletedTask;
+            },
+        };
+    }
+
+    /// <summary>
+    /// Cleans any interrupted Wave 38 migration staging/aside directories recorded in the crash-safe
+    /// journal on startup without touching the active live vault.
+    /// </summary>
+    public async Task<InnvtBackupRecoveryReport> RecoverInterruptedBackupMigrationAsync(
+        string? explicitPassphrase = null,
+        CancellationToken ct = default)
+    {
+        if (_isEphemeral)
+        {
+            return new InnvtBackupRecoveryReport(
+                InnvtBackupMigrationStatus.Succeeded,
+                FoundInterruptedMigration: false,
+                InterruptedStage: null,
+                PreservedEndpoint: null,
+                CleanedStagingDirectoriesCount: 0,
+                Message: "Ephemeral preview session — no interrupted backup migration.");
+        }
+
+        var journalPath = Path.Combine(_stateDirectory, FileBackupMigrationJournalStore.DefaultJournalFileName);
+        var activeDir = ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+        var hasTransientInActiveDir = Directory.Exists(activeDir)
+            && Directory.EnumerateFileSystemEntries(activeDir).Any(static entry =>
+            {
+                var name = Path.GetFileName(entry);
+                return name.StartsWith(".innvt-migration-staging-", StringComparison.Ordinal)
+                    || name.StartsWith(".innvt-migration-prev-", StringComparison.Ordinal)
+                    || name.StartsWith(".innvt-write-probe-", StringComparison.Ordinal);
+            });
+
+        if (!File.Exists(journalPath) && !hasTransientInActiveDir)
+        {
+            return new InnvtBackupRecoveryReport(
+                InnvtBackupMigrationStatus.Succeeded,
+                FoundInterruptedMigration: false,
+                InterruptedStage: null,
+                PreservedEndpoint: null,
+                CleanedStagingDirectoriesCount: 0,
+                Message: "No interrupted backup migration found.");
+        }
+
+        using var coordinator = CreateBackupMigrationCoordinator(explicitPassphrase: explicitPassphrase);
+        return await coordinator.RecoverInterruptedMigrationAsync(
+            additionalScanDirectories: [activeDir],
+            cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Performs a live verified encrypted SQLCipher snapshot backup (<c>journal_mode=DELETE</c>,
+    /// zero <c>-wal</c>/<c>-shm</c> sidecars) into the currently active destination and writes an
+    /// atomic <c>backup-manifest.v1.json</c> verified via SHA-256 and read-only <c>PRAGMA integrity_check(1)</c>.
+    /// </summary>
+    public async Task<(InnvtBackupArchiveManifest Manifest, string DestinationDirectory)> RunBackupNowAsync(
+        string appVersion = CurrentAppVersion,
+        string? explicitPassphrase = null,
+        CancellationToken ct = default)
+    {
+        var state = CurrentState;
+        var destinationDir = ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+        Directory.CreateDirectory(destinationDir);
+
+        var adapter = CreateBackupSnapshotAdapter(explicitPassphrase, appVersion);
+        var stagingDir = Path.Combine(destinationDir, $".innvt-migration-staging-now-{Guid.NewGuid():N}");
+        try
+        {
+            await adapter.ExportConsistentSnapshotCoreAsync(_liveVaultDirectory, stagingDir, ct).ConfigureAwait(false);
+
+            var dbStagingPath = Path.Combine(stagingDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName);
+            var dbBytes = await File.ReadAllBytesAsync(dbStagingPath, ct).ConfigureAwait(false);
+            var dbSha = Convert.ToHexString(SHA256.HashData(dbBytes)).ToLowerInvariant();
+
+            var manifest = new InnvtBackupArchiveManifest
+            {
+                SchemaVersion = InnvtBackupArchiveManifest.CurrentSchemaVersion,
+                AppId = ApplicationId,
+                AppVersion = string.IsNullOrWhiteSpace(appVersion) ? CurrentAppVersion : appVersion.Trim(),
+                DatabaseSchemaVersion = RashtreeyaVaultStore.CurrentSchemaVersion,
+                KeyFingerprintSha256 = adapter.KeyFingerprintSha256,
+                CreatedUtc = DateTimeOffset.UtcNow,
+                Provider = state.BackupProvider,
+                Cadence = state.BackupCadence,
+                EncryptedAtRest = true,
+                Files = Array.AsReadOnly(new[]
+                {
+                    new InnvtBackupFileDigest(
+                        RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName,
+                        dbBytes.LongLength,
+                        dbSha),
+                }),
+            };
+
+            var destDbPath = Path.Combine(destinationDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName);
+            File.Move(dbStagingPath, destDbPath, overwrite: true);
+
+            var verifiedCommitted = await adapter.VerifyEncryptedBackupFileAsync(destDbPath, adapter.KeyFingerprintSha256, ct)
+                .ConfigureAwait(false);
+            if (!verifiedCommitted)
+            {
+                throw new InvalidDataException("Committed encrypted SQLCipher backup failed post-write verification.");
+            }
+
+            var manifestPath = Path.Combine(destinationDir, InnvtBackupArchiveManifest.FileName);
+            var manifestJson = JsonSerializer.Serialize(manifest, BackupManifestJsonOptions);
+            await WriteUtf8Atomically0600Async(manifestPath, manifestJson, ct).ConfigureAwait(false);
+
+            return (manifest, destinationDir);
+        }
+        finally
+        {
+            if (Directory.Exists(stagingDir))
+            {
+                try
+                {
+                    Directory.Delete(stagingDir, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // Best-effort staging cleanup.
+                }
+            }
+        }
+    }
+
+    public (DateTimeOffset? LastBackupUtc, long? LastBackupSizeBytes) ReadActiveBackupMetadata()
+    {
+        var activeDir = ResolveActiveBackupDirectory(allowLocalFallbackWhenCloudUnavailable: true);
+        if (!Directory.Exists(activeDir))
+        {
+            return (null, null);
+        }
+
+        try
+        {
+            var manifestPath = Path.Combine(activeDir, InnvtBackupArchiveManifest.FileName);
+            if (File.Exists(manifestPath))
+            {
+                var parsed = JsonSerializer.Deserialize<InnvtBackupArchiveManifest>(
+                    File.ReadAllBytes(manifestPath),
+                    BackupManifestJsonOptions);
+                if (parsed is not null)
+                {
+                    return (parsed.CreatedUtc, parsed.Files.Sum(static f => f.SizeBytes));
+                }
+            }
+
+            var newestPqc = Directory.EnumerateFiles(activeDir, "*.innvtke1.json", SearchOption.TopDirectoryOnly)
+                .Select(static p => new FileInfo(p))
+                .OrderByDescending(static f => f.LastWriteTimeUtc)
+                .FirstOrDefault();
+            if (newestPqc is not null)
+            {
+                return (new DateTimeOffset(newestPqc.LastWriteTimeUtc, TimeSpan.Zero), newestPqc.Length);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+        catch (JsonException)
+        {
+        }
+
+        return (null, null);
+    }
+
+    private string LoadOrCreateProfileBackupPassphrase()
+    {
+        if (_isEphemeral)
+        {
+            return _ephemeralPassphrase ?? "rashtreeya-ephemeral-vault-key";
+        }
+
+        Directory.CreateDirectory(_stateDirectory);
+        var keyFilePath = Path.Combine(_stateDirectory, ProfileBackupKeyFileName);
+        if (File.Exists(keyFilePath))
+        {
+            var existing = File.ReadAllText(keyFilePath, Encoding.UTF8).Trim();
+            if (existing.Length >= 32)
+            {
+                return existing;
+            }
+        }
+
+        var generated = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        WriteUtf8Atomically0600Async(keyFilePath, generated, CancellationToken.None).GetAwaiter().GetResult();
+        return generated;
     }
 
     public static string FormatProviderDisplayName(InnvtBackupProvider provider) => provider switch
@@ -442,7 +740,8 @@ public sealed class RashtreeyaOnboardingCoordinator
     public RashtreeyaOnboardingCoordinator(
         string stateDirectory,
         string? localVaultRoot = null,
-        RashtreeyaPqcBackupService? pqcBackupService = null)
+        RashtreeyaPqcBackupService? pqcBackupService = null,
+        string? liveVaultDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stateDirectory);
         _stateDirectory = Path.GetFullPath(stateDirectory);
@@ -451,11 +750,17 @@ public sealed class RashtreeyaOnboardingCoordinator
         _localVaultRoot = string.IsNullOrWhiteSpace(localVaultRoot)
             ? Path.Combine(_stateDirectory, "vault")
             : Path.GetFullPath(localVaultRoot);
+        _liveVaultDirectory = string.IsNullOrWhiteSpace(liveVaultDirectory)
+            ? Path.Combine(_stateDirectory, "live-vault")
+            : Path.GetFullPath(liveVaultDirectory);
+        _isEphemeral = false;
+        _ephemeralPassphrase = null;
         _pqcBackupService = pqcBackupService ?? new RashtreeyaPqcBackupService();
     }
 
     public string StateDirectory => _stateDirectory;
     public string LocalVaultRoot => _localVaultRoot;
+    public string LiveVaultDirectory => _liveVaultDirectory;
     public RashtreeyaPqcBackupService PqcBackupService => _pqcBackupService;
 
     public static bool RequiresInitialTermsAcceptance(string? termsAcceptedVersion) =>
@@ -525,6 +830,21 @@ public sealed class RashtreeyaOnboardingCoordinator
     {
         var store = new FileInnvtContractOnboardingStore(stateDirectory);
         return new InnvtContractOnboardingGate(store);
+    }
+
+    /// <summary>
+    /// Creates an Apache-2.0 contract live backup destination migration coordinator backed by
+    /// <see cref="FileContractBackupMigrationJournalStore"/> for full <c>OpenSource</c> parity.
+    /// </summary>
+    public static InnvtContractBackupDestinationMigrationCoordinator CreateOpenSourceBackupMigrationCoordinator(
+        string stateDirectory,
+        IInnvtContractBackupSnapshotTransferAdapter adapter,
+        IInnvtContractBackupDestinationProbe? probe = null,
+        IInnvtContractBackupScheduledSyncPauseHandle? pauseHandle = null)
+    {
+        ArgumentNullException.ThrowIfNull(adapter);
+        var journalStore = new FileContractBackupMigrationJournalStore(stateDirectory);
+        return new InnvtContractBackupDestinationMigrationCoordinator(adapter, journalStore, probe, pauseHandle);
     }
 
     public static string GetDefaultStateDirectory()

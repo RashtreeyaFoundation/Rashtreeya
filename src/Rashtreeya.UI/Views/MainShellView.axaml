@@ -71,7 +71,7 @@
           <views:PolicyDeconstructorView IsVisible="{Binding IsPolicyVisible}" />
           <views:StatementLensView IsVisible="{Binding IsStatementLensVisible}" />
           <views:PrecedentsVaultView IsVisible="{Binding IsPrecedentsVisible}" />
-          <views:VaultSettingsView IsVisible="{Binding IsVaultOrSettingsVisible}" />
+          <views:VaultSettingsView x:Name="VaultSettingsViewHost" IsVisible="{Binding IsVaultOrSettingsVisible}" />
           <views:WelcomeView IsVisible="{Binding IsWelcomeVisible}" />
 
           <!-- Floating Zone-3 Ask Ava Contextual Civic Tutor Drawer -->
@@ -113,7 +113,8 @@
           </Border>
 
           <!-- Dimmed Frosted Backdrop Scrim for Centered Modals -->
-          <Border Background="{DynamicResource RashtreeyaModalScrimBrush}"
+          <Border x:Name="ModalBackdropScrim"
+                  Background="{DynamicResource RashtreeyaModalScrimBrush}"
                   IsVisible="{Binding IsModalDialogOpen}"
                   CornerRadius="14" />
 
@@ -278,45 +279,6 @@
               <TextBlock Text="Shortcuts: ⌘K Search · ⌘1–5 Sections · ⌘, Settings · ⌘⇧L Theme · Esc Close · Local-First"
                          FontSize="10.5" Opacity="0.68" />
             </StackPanel>
-          </Border>
-
-          <!-- Settings Re-Entry: WhatsApp-Style Backup Destination Modal (InnvtBackupPreferenceStep) -->
-          <Border x:Name="BackupSettingsOverlay"
-                  Classes="rashtreeya-popover"
-                  IsVisible="{Binding IsBackupSettingsModalOpen}"
-                  HorizontalAlignment="Center"
-                  VerticalAlignment="Center"
-                  MaxWidth="640"
-                  Margin="16"
-                  AutomationProperties.Name="Encrypted Backup Destination Settings Modal">
-            <ScrollViewer MaxHeight="680" VerticalScrollBarVisibility="Auto">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="ENCRYPTED BACKUP DESTINATION · CNSA 2.0 INNVTKE1 + ML-DSA-87"
-                             FontSize="10.5" FontWeight="SemiBold"
-                             Foreground="{DynamicResource InnvtBrandVerifiedBrush}"
-                             VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <Button Grid.Column="1" Classes="subtle icon-only" Content="✕"
-                          Command="{Binding CancelBackupSettingsCommand}"
-                          AutomationProperties.Name="Close Backup Destination Settings" MinWidth="28" MinHeight="28" />
-                </Grid>
-
-                <fw:InnvtBackupPreferenceStep x:Name="SettingsBackupPreferenceStep"
-                                              DetectedLocations="{Binding DetectedBackupLocations}"
-                                              SelectedProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
-                                              CustomFolderPath="{Binding BackupCustomPath, Mode=TwoWay}"
-                                              SelectedCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
-                                              ShowBackButton="False"
-                                              ContinueButtonText="Save Backup Destination"
-                                              SetupLaterButtonText="Use This Device Only"
-                                              ContinueCommand="{Binding SaveBackupPreferenceCommand}"
-                                              SetupLaterCommand="{Binding ResetBackupToLocalCommand}" />
-
-                <TextBlock Text="{Binding BackupSettingsValidationError}"
-                           IsVisible="{Binding HasBackupValidationError}"
-                           FontSize="12" Foreground="{DynamicResource InnvtErrorBrush}" TextWrapping="Wrap" />
-              </StackPanel>
-            </ScrollViewer>
           </Border>
 
           <!-- Settings Re-Entry: Google-Style Calm Terms, Privacy & Strictly Non-Partisan Charter Modal -->

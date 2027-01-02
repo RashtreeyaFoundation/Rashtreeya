@@ -98,6 +98,30 @@ public sealed class ArchitectureGuardTests
         Assert.Contains("ResetForFreshStart", coordinatorCs, StringComparison.Ordinal);
         Assert.Contains("RequiresInitialTermsAcceptance", coordinatorCs, StringComparison.Ordinal);
         Assert.Contains("DiscoverLatestEncryptedBackupSummary", coordinatorCs, StringComparison.Ordinal);
+        Assert.Contains("InnvtBackupDestinationMigrationCoordinator", coordinatorCs, StringComparison.Ordinal);
+        Assert.Contains("InnvtContractBackupDestinationMigrationCoordinator", coordinatorCs, StringComparison.Ordinal);
+        Assert.Contains("RecoverInterruptedBackupMigrationAsync", coordinatorCs, StringComparison.Ordinal);
+
+        // Wave 38 Pillar B: live backup destination switching + SQLCipher snapshot adapter + zero duplicate Wave 33 modal
+        var vaultSettingsAxaml = File.ReadAllText(Path.Combine(uiRoot, "Views", "VaultSettingsView.axaml"));
+        var vaultSettingsCs = File.ReadAllText(Path.Combine(uiRoot, "Views", "VaultSettingsView.axaml.cs"));
+        var adapterCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Storage", "RashtreeyaBackupSnapshotTransferAdapter.cs"));
+        Assert.Contains("<fw:InnvtBackupDestinationSettingsView", vaultSettingsAxaml, StringComparison.Ordinal);
+        Assert.Contains("OpenFolderPickerAsync", vaultSettingsCs, StringComparison.Ordinal);
+        Assert.Contains("IBackupSnapshotTransferAdapter", adapterCs, StringComparison.Ordinal);
+        Assert.Contains("IInnvtContractBackupSnapshotTransferAdapter", adapterCs, StringComparison.Ordinal);
+        Assert.Contains("PRAGMA journal_mode = DELETE;", adapterCs, StringComparison.Ordinal);
+        Assert.Contains("PRAGMA integrity_check(1);", adapterCs, StringComparison.Ordinal);
+        Assert.DoesNotContain("BackupSettingsOverlay", mainShellAxaml, StringComparison.Ordinal);
+
+        // Wave 38.1: tiling-safe window defaults (MinWidth <= 480, MinHeight <= 480) + public InnvtOverlayDragHelper
+        var mainWindowAxaml = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "MainWindow.axaml"));
+        var mainWindowCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Desktop", "MainWindow.axaml.cs"));
+        var mainShellCs = File.ReadAllText(Path.Combine(uiRoot, "Views", "MainShellView.axaml.cs"));
+        Assert.Contains("MinWidth=\"480\"", mainWindowAxaml, StringComparison.Ordinal);
+        Assert.Contains("MinHeight=\"480\"", mainWindowAxaml, StringComparison.Ordinal);
+        Assert.Contains("InnvtWindowChrome.ApplyDesktopWindowDefaults", mainWindowCs, StringComparison.Ordinal);
+        Assert.Contains("InnvtOverlayDragHelper.AttachBackdropWindowDrag", mainShellCs, StringComparison.Ordinal);
 
         var vaultStoreCs = File.ReadAllText(Path.Combine(appRoot, "src", "Rashtreeya.Infrastructure", "Storage", "RashtreeyaVaultStore.cs"));
         Assert.Contains("InnvtDatabaseMigrationRunner", vaultStoreCs, StringComparison.Ordinal);

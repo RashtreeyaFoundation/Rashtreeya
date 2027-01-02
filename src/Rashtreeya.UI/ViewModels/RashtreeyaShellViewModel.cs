@@ -33,6 +33,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     private readonly OptInPrimarySourceGroundingService _groundingService;
     private readonly CivicMemKernelService _memKernel;
     private readonly RashtreeyaOnboardingCoordinator _onboarding;
+    private Innvt.Framework.Core.Onboarding.InnvtBackupDestinationMigrationCoordinator? _backupMigrationCoordinator;
     private int _disposed;
 
     [ObservableProperty] private string _activeNavId = "brief";
@@ -75,16 +76,18 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
-    private bool _isBackupSettingsModalOpen;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasActiveOverlay), nameof(IsModalDialogOpen))]
     private bool _isTermsModalOpen;
 
     [ObservableProperty] private InnvtStartupRouteDecision _initialStartupRoute = InnvtStartupRouteDecision.WorkspaceReady;
     [ObservableProperty] private InnvtBackupProvider _selectedBackupProvider = InnvtBackupProvider.LocalOnly;
     [ObservableProperty] private string? _backupCustomPath;
     [ObservableProperty] private InnvtBackupCadence _selectedBackupCadence = InnvtBackupCadence.Daily;
+    [ObservableProperty] private InnvtBackupOldDestinationDisposition _selectedBackupOldDisposition =
+        InnvtBackupOldDestinationDisposition.RemoveAfterVerifiedCommit;
+    [ObservableProperty] private bool _isBackupDestinationPickerOpen;
+    [ObservableProperty] private DateTimeOffset? _lastBackupUtc;
+    [ObservableProperty] private long? _lastBackupSizeBytes;
+    [ObservableProperty] private InnvtBackupMigrationResult? _backupMigrationStatusResult;
     [ObservableProperty] private string _backupSettingsValidationError = string.Empty;
 
     [ObservableProperty]
@@ -179,6 +182,9 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public Func<bool>? StartupRestoreFromBackupHandler { get; set; }
     public Action? RequestAppShutdown { get; set; }
 
+    public InnvtBackupProvider ActiveBackupProvider => _onboarding.CurrentState.BackupProvider;
+    public InnvtBackupCadence ActiveBackupCadence => _onboarding.CurrentState.BackupCadence;
+
     public string ActiveBackupSummaryText =>
         $"{RashtreeyaOnboardingCoordinator.FormatProviderDisplayName(_onboarding.CurrentState.BackupProvider)} · {_onboarding.CurrentState.BackupCadence} · CNSA 2.0 INNVTKE1 + ML-DSA-87";
 
@@ -215,6 +221,9 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         _selectedBackupProvider = persisted.BackupProvider;
         _backupCustomPath = persisted.BackupCustomPath;
         _selectedBackupCadence = persisted.BackupCadence;
+        var (lastUtc, lastSize) = _onboarding.ReadActiveBackupMetadata();
+        _lastBackupUtc = lastUtc;
+        _lastBackupSizeBytes = lastSize;
 
         // Synchronous zero-flash 3-state cold-start gate evaluated BEFORE mounting any view:
         // FirstTimeOnboarding (persistent, never auto-dismisses) -> WhatsNewUpdate (once/version) -> WorkspaceReady.
@@ -272,8 +281,34 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
 
     public static RashtreeyaShellViewModel CreateForLiveStartup(
         string? stateDirectory = null,
-        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion) =>
-        new(RashtreeyaOnboardingCoordinator.CreatePersistent(stateDirectory), currentAppVersion);
+        string currentAppVersion = RashtreeyaOnboardingCoordinator.CurrentAppVersion)
+    {
+        var vm = new RashtreeyaShellViewModel(RashtreeyaOnboardingCoordinator.CreatePersistent(stateDirectory), currentAppVersion);
+        _ = vm.RecoverInterruptedBackupMigrationAsync();
+        return vm;
+    }
+
+    /// <summary>
+    /// Cleans any interrupted Wave 38 backup destination migration staging artifacts recorded in
+    /// the crash-safe migration journal on startup.
+    /// </summary>
+    public async Task<InnvtBackupRecoveryReport> RecoverInterruptedBackupMigrationAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await _onboarding.RecoverInterruptedBackupMigrationAsync(ct: ct).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return new InnvtBackupRecoveryReport(
+                InnvtBackupMigrationStatus.Failed,
+                FoundInterruptedMigration: false,
+                InterruptedStage: null,
+                PreservedEndpoint: null,
+                CleanedStagingDirectoriesCount: 0,
+                Message: "Startup backup journal check skipped.");
+        }
+    }
 
     public static RashtreeyaShellViewModel CreateForStartupRecovery(
         InnvtStartupRecoveryReason reason,
@@ -450,7 +485,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     public string ThemeToggleLabel => ActiveTheme == ThemeVariant.Dark ? "Light" : "Dark";
     public string OfflineBadgeText => IsAirGappedOfflineLock ? "LOCAL-FIRST · AIR-GAP" : "LOCAL-FIRST · OPT-IN READY";
     public bool HasActiveOverlay => IsAskAvaOpen || IsModalDialogOpen || IsWhatsNewDialogOpen || (IsOnboardingGateActive && IsOnboardingReplayMode);
-    public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen || IsBackupSettingsModalOpen || IsTermsModalOpen;
+    public bool IsModalDialogOpen => IsGroundingSheetOpen || IsConceptCodexOpen || IsQuickSearchOpen || IsTermsModalOpen;
 
     partial void OnBackupSettingsValidationErrorChanged(string value) =>
         OnPropertyChanged(nameof(HasBackupValidationError));
@@ -788,6 +823,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     private void OpenBackupSettingsFromSettings()
     {
         CloseNonBlockingModals();
+        SelectSection("settings");
         DetectedBackupLocations = _onboarding.DetectBackupLocations();
         OnPropertyChanged(nameof(DetectedBackupLocations));
         var state = _onboarding.CurrentState;
@@ -795,7 +831,123 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         BackupCustomPath = state.BackupCustomPath;
         SelectedBackupCadence = state.BackupCadence;
         BackupSettingsValidationError = string.Empty;
-        IsBackupSettingsModalOpen = true;
+        IsBackupDestinationPickerOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task RunBackupNowAsync()
+    {
+        try
+        {
+            var (manifest, destinationDir) = await _onboarding.RunBackupNowAsync(CurrentAppVersion).ConfigureAwait(true);
+            LastBackupUtc = manifest.CreatedUtc;
+            LastBackupSizeBytes = manifest.Files.Sum(static f => f.SizeBytes);
+            BackupMigrationStatusResult = new InnvtBackupMigrationResult
+            {
+                Status = InnvtBackupMigrationStatus.Succeeded,
+                Message = "Encrypted backup snapshot created and verified.",
+                ActiveEndpoint = new InnvtBackupEndpoint(
+                    manifest.Provider,
+                    destinationDir,
+                    manifest.Cadence),
+                CommittedManifest = manifest,
+                AsyncCloudSyncNote = Innvt.Framework.Core.Onboarding.InnvtBackupDestinationMigrationCoordinator
+                    .BuildAsyncCloudSyncNote(manifest.Provider),
+            };
+            RefreshOnboardingDisplayBindings();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            BackupMigrationStatusResult = new InnvtBackupMigrationResult
+            {
+                Status = ex is UnauthorizedAccessException
+                    ? InnvtBackupMigrationStatus.PermissionDenied
+                    : InnvtBackupMigrationStatus.Failed,
+                Message = $"Could not create encrypted backup snapshot: {ex.Message}",
+            };
+        }
+    }
+
+    /// <summary>
+    /// Executes a live Wave 38 backup destination migration driven by <see cref="InnvtBackupDestinationSettingsView"/>,
+    /// presenting progress, 3-way conflict resolution, Move vs Keep old copy, and verification outcomes.
+    /// </summary>
+    public async Task<InnvtBackupMigrationResult> ExecuteLiveBackupMigrationAsync(
+        InnvtBackupDestinationSettingsView settingsView,
+        InnvtBackupDestinationChangeRequestedArgs args,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(settingsView);
+        ArgumentNullException.ThrowIfNull(args);
+
+        if (args.TargetProvider == InnvtBackupProvider.CustomFolder
+            && string.IsNullOrWhiteSpace(args.CustomFolderPath))
+        {
+            var missingPath = new InnvtBackupMigrationResult
+            {
+                Status = InnvtBackupMigrationStatus.DestinationUnavailable,
+                Message = "Choose or enter a writable destination folder before switching backups.",
+            };
+            BackupMigrationStatusResult = missingPath;
+            settingsView.StatusResult = missingPath;
+            return missingPath;
+        }
+
+        try
+        {
+            _backupMigrationCoordinator ??= _onboarding.CreateBackupMigrationCoordinator();
+            var request = _onboarding.BuildBackupMigrationRequest(
+                targetProvider: args.TargetProvider,
+                targetCustomFolderPath: args.CustomFolderPath,
+                targetCadence: args.Cadence,
+                oldDisposition: args.OldDisposition,
+                conflictResolution: InnvtBackupTargetConflictResolution.Prompt,
+                appVersion: CurrentAppVersion);
+
+            var result = await settingsView.RunMigrationAsync(_backupMigrationCoordinator, request, ct).ConfigureAwait(true);
+            SyncAfterMigrationOutcome(result);
+            return result;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            var failed = new InnvtBackupMigrationResult
+            {
+                Status = ex is UnauthorizedAccessException
+                    ? InnvtBackupMigrationStatus.PermissionDenied
+                    : InnvtBackupMigrationStatus.DestinationUnavailable,
+                Message = ex.Message,
+            };
+            BackupMigrationStatusResult = failed;
+            settingsView.StatusResult = failed;
+            return failed;
+        }
+    }
+
+    public void SyncAfterMigrationOutcome(InnvtBackupMigrationResult? result)
+    {
+        BackupMigrationStatusResult = result;
+        var state = _onboarding.CurrentState;
+        SelectedBackupProvider = state.BackupProvider;
+        BackupCustomPath = state.BackupCustomPath;
+        SelectedBackupCadence = state.BackupCadence;
+        if (result?.CommittedManifest is { } manifest)
+        {
+            LastBackupUtc = manifest.CreatedUtc;
+            LastBackupSizeBytes = manifest.Files.Sum(static f => f.SizeBytes);
+        }
+        else
+        {
+            var (lastUtc, lastSize) = _onboarding.ReadActiveBackupMetadata();
+            LastBackupUtc = lastUtc;
+            LastBackupSizeBytes = lastSize;
+        }
+
+        if (result?.IsSuccess == true)
+        {
+            IsBackupDestinationPickerOpen = false;
+        }
+
+        RefreshOnboardingDisplayBindings();
     }
 
     [RelayCommand]
@@ -816,7 +968,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         BackupCustomPath = saved.BackupCustomPath;
         SelectedBackupCadence = saved.BackupCadence;
         BackupSettingsValidationError = string.Empty;
-        IsBackupSettingsModalOpen = false;
+        IsBackupDestinationPickerOpen = false;
         RefreshOnboardingDisplayBindings();
     }
 
@@ -831,7 +983,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         BackupCustomPath = saved.BackupCustomPath;
         SelectedBackupCadence = saved.BackupCadence;
         BackupSettingsValidationError = string.Empty;
-        IsBackupSettingsModalOpen = false;
+        IsBackupDestinationPickerOpen = false;
         RefreshOnboardingDisplayBindings();
     }
 
@@ -843,7 +995,7 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         BackupCustomPath = state.BackupCustomPath;
         SelectedBackupCadence = state.BackupCadence;
         BackupSettingsValidationError = string.Empty;
-        IsBackupSettingsModalOpen = false;
+        IsBackupDestinationPickerOpen = false;
     }
 
     [RelayCommand]
@@ -880,12 +1032,12 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
         IsConceptCodexOpen = false;
         IsQuickSearchOpen = false;
         IsTermsModalOpen = false;
-        if (IsBackupSettingsModalOpen)
-            CancelBackupSettings();
     }
 
     private void RefreshOnboardingDisplayBindings()
     {
+        OnPropertyChanged(nameof(ActiveBackupProvider));
+        OnPropertyChanged(nameof(ActiveBackupCadence));
         OnPropertyChanged(nameof(ActiveBackupSummaryText));
         OnPropertyChanged(nameof(ActiveBackupDirectoryDisplay));
         OnPropertyChanged(nameof(AcceptedTermsMetaText));
@@ -895,6 +1047,8 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return ValueTask.CompletedTask;
+        _backupMigrationCoordinator?.Dispose();
+        _backupMigrationCoordinator = null;
         return _memKernel.DisposeAsync();
     }
 
@@ -902,6 +1056,8 @@ public partial class RashtreeyaShellViewModel : ObservableObject, IAsyncShutdown
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
+        _backupMigrationCoordinator?.Dispose();
+        _backupMigrationCoordinator = null;
         _ = _memKernel.DisposeAsync();
     }
 

@@ -2,6 +2,7 @@
 <!-- Copyright 2026 Rashtreeya / Innvt contributors. -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fw="using:Innvt.Framework.Avalonia.Controls"
              x:Class="Rashtreeya.UI.Views.VaultSettingsView">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Spacing="12" Margin="2,2,2,16">
@@ -20,6 +21,57 @@
                        Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
           </Border>
         </Grid>
+      </Border>
+
+      <!-- Wave 38 Live Encrypted Backup Destination, Safe Migration & Onboarding Re-Entry Card (above the fold so MigrationSheet never clips) -->
+      <Border Classes="rashtreeya-card-verified">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Spacing="2">
+              <TextBlock Text="ENCRYPTED BACKUP DESTINATION &amp; SAFE MIGRATION · WAVE 38 CNSA 2.0"
+                         FontSize="10.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
+              <TextBlock Text="{Binding ActiveBackupSummaryText}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding AcceptedTermsMetaText}" FontSize="11.5" Opacity="0.76" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="rashtreeya-chip-navy" VerticalAlignment="Top">
+              <TextBlock Text="INNVT ONE · COMING SOON" FontSize="10" FontWeight="SemiBold"
+                         Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
+            </Border>
+          </Grid>
+
+          <fw:InnvtBackupDestinationSettingsView x:Name="SettingsBackupDestinationView"
+                                                 ActiveProvider="{Binding ActiveBackupProvider}"
+                                                 ActiveDirectoryPath="{Binding ActiveBackupDirectoryDisplay}"
+                                                 ActiveCadence="{Binding ActiveBackupCadence}"
+                                                 LastBackupUtc="{Binding LastBackupUtc}"
+                                                 LastBackupSizeBytes="{Binding LastBackupSizeBytes}"
+                                                 DetectedLocations="{Binding DetectedBackupLocations}"
+                                                 IsDestinationPickerOpen="{Binding IsBackupDestinationPickerOpen, Mode=TwoWay}"
+                                                 PendingProvider="{Binding SelectedBackupProvider, Mode=TwoWay}"
+                                                 PendingCustomFolderPath="{Binding BackupCustomPath, Mode=TwoWay}"
+                                                 PendingCadence="{Binding SelectedBackupCadence, Mode=TwoWay}"
+                                                 OldDisposition="{Binding SelectedBackupOldDisposition, Mode=TwoWay}"
+                                                 StatusResult="{Binding BackupMigrationStatusResult, Mode=TwoWay}"
+                                                 IsSolid="{Binding IsSolidGlass}"
+                                                 BackupNowCommand="{Binding RunBackupNowCommand}"
+                                                 AutomationProperties.Name="Encrypted Backup Destination Settings and Safe Migration" />
+
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+            <Button Classes="subtle compact"
+                    Content="{Binding WhatsNewButtonLabel}"
+                    Command="{Binding OpenWhatsNewFromSettingsCommand}"
+                    AutomationProperties.Name="Open What's New Highlights" />
+            <Button Classes="subtle compact"
+                    Content="Terms, Privacy &amp; Non-Partisan Charter"
+                    Command="{Binding OpenTermsFromSettingsCommand}"
+                    AutomationProperties.Name="View Terms Privacy and Non-Partisan Charter" />
+            <Button Classes="subtle compact"
+                    Content="Replay Welcome Tour"
+                    Command="{Binding ReplayOnboardingTourCommand}"
+                    AutomationProperties.Name="Replay First-Run Onboarding Tour" />
+          </WrapPanel>
+        </StackPanel>
       </Border>
 
       <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
@@ -70,46 +122,6 @@
           </StackPanel>
         </Border>
       </Grid>
-
-      <!-- Wave 33 Encrypted Backup Choice & Onboarding Re-Entry Card -->
-      <Border Classes="rashtreeya-card-verified">
-        <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <StackPanel Spacing="2">
-              <TextBlock Text="ENCRYPTED BACKUP DESTINATION &amp; ONBOARDING · WAVE 33 CNSA 2.0"
-                         FontSize="10.5" FontWeight="SemiBold"
-                         Foreground="{DynamicResource InnvtBrandVerifiedBrush}" />
-              <TextBlock Text="{Binding ActiveBackupSummaryText}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding ActiveBackupDirectoryDisplay, StringFormat='Backup Directory: {0}'}"
-                         FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding AcceptedTermsMetaText}" FontSize="11.5" Opacity="0.76" TextWrapping="Wrap" />
-            </StackPanel>
-            <Border Grid.Column="1" Classes="rashtreeya-chip-navy" VerticalAlignment="Top">
-              <TextBlock Text="INNVT ONE · COMING SOON" FontSize="10" FontWeight="SemiBold"
-                         Foreground="{DynamicResource InnvtBrandInstitutionalTextBrush}" />
-            </Border>
-          </Grid>
-
-          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-            <Button Classes="primary compact"
-                    Content="Change Backup Destination"
-                    Command="{Binding OpenBackupSettingsFromSettingsCommand}"
-                    AutomationProperties.Name="Change Encrypted Backup Destination" />
-            <Button Classes="subtle compact"
-                    Content="{Binding WhatsNewButtonLabel}"
-                    Command="{Binding OpenWhatsNewFromSettingsCommand}"
-                    AutomationProperties.Name="Open What's New Highlights" />
-            <Button Classes="subtle compact"
-                    Content="Terms, Privacy &amp; Non-Partisan Charter"
-                    Command="{Binding OpenTermsFromSettingsCommand}"
-                    AutomationProperties.Name="View Terms Privacy and Non-Partisan Charter" />
-            <Button Classes="subtle compact"
-                    Content="Replay Welcome Tour"
-                    Command="{Binding ReplayOnboardingTourCommand}"
-                    AutomationProperties.Name="Replay First-Run Onboarding Tour" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

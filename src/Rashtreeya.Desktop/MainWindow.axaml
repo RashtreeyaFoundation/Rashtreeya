@@ -9,8 +9,8 @@
         Title="Rashtreeya — Civic &amp; Political Literacy"
         Width="1280"
         Height="800"
-        MinWidth="380"
-        MinHeight="600"
+        MinWidth="480"
+        MinHeight="480"
         RequestedThemeVariant="{Binding ActiveTheme}">
   <views:MainShellView />
 </Window>

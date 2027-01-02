@@ -13,7 +13,9 @@ using Innvt.Framework.Abstractions.Onboarding;
 using Innvt.Framework.Abstractions.Security;
 using Innvt.Framework.Avalonia.Controls;
 using Innvt.Framework.Avalonia.Controls.Onboarding;
+using Innvt.Framework.Avalonia.Presentation;
 using Innvt.Framework.Core.Lifecycle;
+using Innvt.Framework.Core.Onboarding;
 using Innvt.Framework.Profile.Desktop.Security;
 using Rashtreeya.Desktop;
 using Rashtreeya.UI.Controls;
@@ -320,12 +322,12 @@ public sealed class RashtreeyaSpatialShellTests
                     Assert.False(readyVm.IsTermsModalOpen);
 
                     readyVm.OpenBackupSettingsFromSettingsCommand.Execute(null);
-                    Assert.True(readyVm.IsBackupSettingsModalOpen);
+                    Assert.True(readyVm.IsBackupDestinationPickerOpen);
                     readyVm.SelectedBackupProvider = InnvtBackupProvider.CustomFolder;
                     readyVm.BackupCustomPath = tempCustomBackupDir;
                     readyVm.SelectedBackupCadence = InnvtBackupCadence.Weekly;
                     readyVm.SaveBackupPreferenceCommand.Execute(null);
-                    Assert.False(readyVm.IsBackupSettingsModalOpen);
+                    Assert.False(readyVm.IsBackupDestinationPickerOpen);
                     Assert.Contains("Custom Folder", readyVm.ActiveBackupSummaryText, StringComparison.Ordinal);
 
                     readyVm.ReplayOnboardingTourCommand.Execute(null);
@@ -739,6 +741,174 @@ public sealed class RashtreeyaSpatialShellTests
         {
             if (Directory.Exists(tempStateDir))
                 Directory.Delete(tempStateDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Wave38_Wave381_SplitBackFooter_LiveSettingsBackupMigration_ConflictSheet_And_TilingSafeWindow_Render_Retina_2x()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-ui-wave38-{Guid.NewGuid():N}");
+        var tempStateDir = Path.Combine(tempRoot, "state");
+        var targetBackupDir = Path.Combine(tempRoot, "target-cloud-folder");
+        Directory.CreateDirectory(tempStateDir);
+        Directory.CreateDirectory(targetBackupDir);
+
+        try
+        {
+            HeadlessAvaloniaHarness.RunOnUiThread(() =>
+            {
+                var outDir = ResolveArtifactsParityDir();
+
+                // 1. Wave 38 Pillar A: balanced <- Back split footer on Step 2 Backup & Step 3 Quick Start
+                using var vm = RashtreeyaShellViewModel.CreateForLiveStartup(tempStateDir, "0.1.0");
+                var view = new MainShellView { DataContext = vm };
+
+                vm.ActiveOnboardingStep = InnvtOnboardingStep.Backup;
+                using (var step2Bmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "19-desktop-wave38-step2-split-footer-dark-2x.png")))
+                {
+                    Assert.Equal(2560, step2Bmp.Width);
+                    AssertNonBlankVisual(step2Bmp, "Desktop Dark Wave 38 Step 2 Split Back Footer");
+                }
+
+                var backupBackBtn = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_BackupBackButton");
+                Assert.True(backupBackBtn.MinWidth >= 96d);
+                Assert.True(backupBackBtn.MinHeight >= 40d);
+                var backChevron = Assert.Single(
+                    backupBackBtn.GetLogicalDescendants().OfType<IconView>(),
+                    i => i.IconId == "chevron-left");
+                Assert.NotNull(backChevron);
+
+                var quickStartBackBtn = Assert.Single(
+                    view.OnboardingHost.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_QuickStartBackButton");
+                Assert.True(quickStartBackBtn.MinWidth >= 96d);
+                Assert.True(quickStartBackBtn.MinHeight >= 40d);
+
+                // 2. Complete onboarding -> enter Settings -> verify live InnvtBackupDestinationSettingsView + "Back up now"
+                vm.CompleteOnboardingCommand.Execute(
+                    new InnvtOnboardingCompletionArgs(InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily, TermsAccepted: true));
+                vm.SelectSection("settings");
+
+                var settingsBackupView = view.SettingsBackupDestinationView;
+                Assert.NotNull(settingsBackupView);
+
+                static void PumpUntilDone(Task task)
+                {
+                    var deadline = System.Diagnostics.Stopwatch.StartNew();
+                    while (!task.IsCompleted && deadline.Elapsed < TimeSpan.FromSeconds(15))
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                        Thread.Sleep(5);
+                    }
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Assert.True(task.IsCompleted, "Async UI task timed out.");
+                    task.GetAwaiter().GetResult();
+                }
+
+                static T PumpUntilCompleted<T>(Task<T> task)
+                {
+                    PumpUntilDone(task);
+                    return task.GetAwaiter().GetResult();
+                }
+
+                // Run real encrypted SQLCipher snapshot via "Back up now"
+                PumpUntilDone(vm.RunBackupNowCommand.ExecuteAsync(null));
+                Assert.NotNull(vm.LastBackupUtc);
+                Assert.True(vm.LastBackupSizeBytes > 0);
+                Assert.NotNull(vm.BackupMigrationStatusResult);
+                Assert.True(vm.BackupMigrationStatusResult.IsSuccess);
+
+                // Open inline destination picker & capture Retina 2x Settings Backup Migration screenshot
+                vm.IsBackupDestinationPickerOpen = true;
+                vm.SelectedBackupProvider = InnvtBackupProvider.CustomFolder;
+                vm.BackupCustomPath = targetBackupDir;
+                using (var settingsBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "20-desktop-wave38-settings-backup-migration-dark-2x.png")))
+                {
+                    Assert.Equal(2560, settingsBmp.Width);
+                    AssertNonBlankVisual(settingsBmp, "Desktop Dark Wave 38 Settings Backup Migration View");
+                }
+
+                // 3. Seed existing backup file in resolved target folder -> trigger live migration -> ConflictResolution sheet opens!
+                var localActiveDir = vm.OnboardingCoordinator.ResolveActiveBackupDirectory();
+                var resolvedTargetDir = vm.OnboardingCoordinator.ResolveDirectoryForProvider(
+                    InnvtBackupProvider.CustomFolder,
+                    targetBackupDir);
+                Directory.CreateDirectory(resolvedTargetDir);
+                File.Copy(
+                    Path.Combine(localActiveDir, Rashtreeya.Infrastructure.Storage.RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName),
+                    Path.Combine(resolvedTargetDir, Rashtreeya.Infrastructure.Storage.RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName),
+                    overwrite: true);
+                File.Copy(
+                    Path.Combine(localActiveDir, InnvtBackupArchiveManifest.FileName),
+                    Path.Combine(resolvedTargetDir, InnvtBackupArchiveManifest.FileName),
+                    overwrite: true);
+
+                var conflictRes = PumpUntilCompleted(vm.ExecuteLiveBackupMigrationAsync(
+                    settingsBackupView,
+                    new InnvtBackupDestinationChangeRequestedArgs(
+                        InnvtBackupProvider.CustomFolder,
+                        targetBackupDir,
+                        InnvtBackupCadence.Weekly,
+                        InnvtBackupOldDestinationDisposition.KeepOldCopy)));
+
+                Assert.Equal(InnvtBackupMigrationStatus.TargetBackupConflict, conflictRes.Status);
+                Assert.True(settingsBackupView.MigrationSheet.IsOpen);
+                Assert.Equal(InnvtBackupMigrationSheetMode.ConflictResolution, settingsBackupView.MigrationSheet.Mode);
+
+                var overwriteBtn = Assert.Single(
+                    settingsBackupView.MigrationSheet.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_ConflictOverwriteButton");
+                var restoreBtn = Assert.Single(
+                    settingsBackupView.MigrationSheet.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_ConflictRestoreButton");
+                var cancelBtn = Assert.Single(
+                    settingsBackupView.MigrationSheet.GetLogicalDescendants().OfType<Button>(),
+                    b => b.Name == "PART_ConflictCancelButton");
+                Assert.True(overwriteBtn.IsVisible);
+                Assert.True(restoreBtn.IsVisible);
+                Assert.True(cancelBtn.IsVisible);
+
+                using (var conflictBmp = HeadlessAvaloniaHarness.RenderRetina2xToPng(
+                    view, 1280, 800, ThemeVariant.Dark, Path.Combine(outDir, "21-desktop-wave38-backup-conflict-sheet-dark-2x.png")))
+                {
+                    Assert.Equal(2560, conflictBmp.Width);
+                    AssertNonBlankVisual(conflictBmp, "Desktop Dark Wave 38 Backup Conflict Resolution Sheet");
+                }
+
+                // Resolve conflict via "Use this device's data" (OverwriteTargetWithCurrent) -> succeeds & closes sheet
+                overwriteBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                // Wait briefly for async conflict resolution callback on UI dispatcher
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (settingsBackupView.MigrationSheet.IsOpen && sw.Elapsed < TimeSpan.FromSeconds(5))
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    Thread.Sleep(20);
+                }
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                Assert.False(settingsBackupView.MigrationSheet.IsOpen);
+                Assert.Equal(InnvtBackupProvider.CustomFolder, vm.ActiveBackupProvider);
+                Assert.Equal(Path.GetFullPath(resolvedTargetDir), Path.GetFullPath(vm.ActiveBackupDirectoryDisplay));
+
+                // 4. Wave 38.1: tiling-safe desktop window defaults (CanResize, MinWidth <= 480, MinHeight <= 480)
+                var desktopWindow = new MainWindow(vm);
+                Assert.True(desktopWindow.CanResize);
+                Assert.True(desktopWindow.MinWidth <= 480d, $"Expected MinWidth <= 480 for WM tiling, got {desktopWindow.MinWidth}");
+                Assert.True(desktopWindow.MinHeight <= 480d, $"Expected MinHeight <= 480 for WM tiling, got {desktopWindow.MinHeight}");
+                Assert.Equal(1280d, desktopWindow.Width);
+                Assert.Equal(800d, desktopWindow.Height);
+                desktopWindow.Content = null;
+            });
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
         }
     }
 }

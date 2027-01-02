@@ -1236,6 +1236,306 @@ public sealed class CivicCoreAndVaultTests
         }
     }
 
+    [Fact]
+    public async Task Wave38_LiveSqlCipherBackupDestinationMigration_AllEdgeCases_And_OpenSourceContractParity_Pass()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"rashtreeya-wave38-migration-{Guid.NewGuid():N}");
+        var stateDir = Path.Combine(tempRoot, "state");
+        var cloudADir = Path.Combine(tempRoot, "cloud-a");
+        var cloudBDir = Path.Combine(tempRoot, "cloud-b");
+        var conflictRestoreDir = Path.Combine(tempRoot, "conflict-restore");
+        var ossStateDir = Path.Combine(tempRoot, "oss-state");
+        var ossSourceDir = Path.Combine(tempRoot, "oss-source");
+        var ossTargetDir = Path.Combine(tempRoot, "oss-target");
+        Directory.CreateDirectory(stateDir);
+        Directory.CreateDirectory(cloudADir);
+        Directory.CreateDirectory(cloudBDir);
+        Directory.CreateDirectory(conflictRestoreDir);
+        Directory.CreateDirectory(ossStateDir);
+        Directory.CreateDirectory(ossSourceDir);
+        Directory.CreateDirectory(ossTargetDir);
+
+        const string vaultPassphrase = "rashtreeya-wave38-sqlcipher-test-key";
+
+        try
+        {
+            var coordinatorOwner = RashtreeyaOnboardingCoordinator.CreatePersistent(stateDir);
+            _ = coordinatorOwner.CompleteOnboarding("0.1.0", InnvtBackupProvider.LocalOnly, null, InnvtBackupCadence.Daily);
+
+            // Seed a real SQLCipher vault in live-vault/civic-vault.db (WAL active) with a real civic policy
+            var liveDbPath = Path.Combine(coordinatorOwner.LiveVaultDirectory, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName);
+            var liveVault = new RashtreeyaVaultStore(liveDbPath, vaultPassphrase, "0.1.0");
+            await liveVault.InitializeAsync(ct);
+
+            var engine = new CivicAnalysisEngine();
+            var livePolicy = engine.DeconstructPolicyOffline(
+                documentId: "wave38-live-bill",
+                title: "Union Civic Transparency Amendment Bill, 2027",
+                rawPrimaryText: CivicSampleCorpus.SampleFinanceBillRawText,
+                sourceAttribution: "egazette.gov.in · Bill 38 of 2027",
+                languageCode: "en-IN");
+            await liveVault.UpsertPolicyAsync(livePolicy, ct);
+
+            var adapter = coordinatorOwner.CreateBackupSnapshotAdapter(vaultPassphrase, "0.1.0");
+            var wrongKeyAdapter = new RashtreeyaBackupSnapshotTransferAdapter("different-wrong-passphrase-key", "0.1.0");
+            Assert.Equal(64, adapter.KeyFingerprintSha256.Length);
+            Assert.NotEqual(adapter.KeyFingerprintSha256, wrongKeyAdapter.KeyFingerprintSha256);
+
+            // 1. Live "Back up now" creates single-file journal_mode=DELETE SQLCipher backup with ZERO -wal/-shm sidecars
+            var (nowManifest, nowDir) = await coordinatorOwner.RunBackupNowAsync("0.1.0", vaultPassphrase, ct);
+            var nowDbPath = Path.Combine(nowDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName);
+            Assert.True(File.Exists(nowDbPath));
+            Assert.False(File.Exists(nowDbPath + "-wal"));
+            Assert.False(File.Exists(nowDbPath + "-shm"));
+            Assert.True(File.Exists(Path.Combine(nowDir, InnvtBackupArchiveManifest.FileName)));
+            Assert.Equal(adapter.KeyFingerprintSha256, nowManifest.KeyFingerprintSha256);
+            Assert.True(await adapter.VerifyEncryptedBackupFileAsync(nowDbPath, adapter.KeyFingerprintSha256, ct));
+            Assert.False(await adapter.VerifyEncryptedBackupFileAsync(nowDbPath, wrongKeyAdapter.KeyFingerprintSha256, ct));
+            Assert.False(await wrongKeyAdapter.VerifyEncryptedBackupFileAsync(nowDbPath, wrongKeyAdapter.KeyFingerprintSha256, ct));
+
+            var (metaUtc, metaSize) = coordinatorOwner.ReadActiveBackupMetadata();
+            Assert.NotNull(metaUtc);
+            Assert.True(metaSize > 0);
+
+            // Confirm raw backup bytes are SQLCipher ciphertext (not plaintext "SQLite format 3")
+            var headerBytes = (await File.ReadAllBytesAsync(nowDbPath, ct)).AsSpan(0, 15).ToArray();
+            Assert.NotEqual("SQLite format 3", System.Text.Encoding.ASCII.GetString(headerBytes));
+
+            using var migCoordinator = coordinatorOwner.CreateBackupMigrationCoordinator(adapter: adapter);
+
+            // Resolve canonical backup directories under each custom root (CustomRoot/Rashtreeya/Backups)
+            var cloudABackupDir = coordinatorOwner.ResolveDirectoryForProvider(InnvtBackupProvider.CustomFolder, cloudADir);
+            var cloudBBackupDir = coordinatorOwner.ResolveDirectoryForProvider(InnvtBackupProvider.CustomFolder, cloudBDir);
+            var conflictRestoreBackupDir = coordinatorOwner.ResolveDirectoryForProvider(InnvtBackupProvider.CustomFolder, conflictRestoreDir);
+
+            // 2. LocalOnly -> CloudA (KeepOldCopy): both CloudA and Local retain verified encrypted copies
+            var toCloudAReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                cloudADir,
+                InnvtBackupCadence.Weekly,
+                InnvtBackupOldDestinationDisposition.KeepOldCopy,
+                InnvtBackupTargetConflictResolution.Prompt,
+                appVersion: "0.1.0",
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var toCloudARes = await migCoordinator.MigrateAsync(toCloudAReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Succeeded, toCloudARes.Status);
+            Assert.True(File.Exists(Path.Combine(cloudABackupDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName)));
+            Assert.False(File.Exists(Path.Combine(cloudABackupDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName + "-wal")));
+            Assert.True(File.Exists(nowDbPath), "KeepOldCopy must preserve previous local backup copy.");
+            Assert.Equal(InnvtBackupProvider.CustomFolder, coordinatorOwner.CurrentState.BackupProvider);
+            Assert.Equal(Path.GetFullPath(cloudADir), Path.GetFullPath(coordinatorOwner.CurrentState.BackupCustomPath!));
+
+            // 3. Same canonical destination -> AlreadyActive no-op
+            var sameReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                cloudADir,
+                InnvtBackupCadence.Weekly,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var sameRes = await migCoordinator.MigrateAsync(sameReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.AlreadyActive, sameRes.Status);
+
+            // 4. Nested inside live-vault -> InvalidNestedOrLiveVaultPath refusal
+            var nestedLiveDir = Path.Combine(coordinatorOwner.LiveVaultDirectory, "nested-backups");
+            var nestedReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                nestedLiveDir,
+                InnvtBackupCadence.Daily,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var nestedRes = await migCoordinator.MigrateAsync(nestedReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.InvalidNestedOrLiveVaultPath, nestedRes.Status);
+
+            // 5. Insufficient free space -> InsufficientSpace refusal before writing anything
+            using var lowSpaceCoordinator = coordinatorOwner.CreateBackupMigrationCoordinator(
+                adapter: adapter,
+                probe: new FixedFreeSpaceBackupProbe(1024));
+            var lowSpaceReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                cloudBDir,
+                InnvtBackupCadence.Daily,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var lowSpaceRes = await lowSpaceCoordinator.MigrateAsync(lowSpaceReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.InsufficientSpace, lowSpaceRes.Status);
+            Assert.False(File.Exists(Path.Combine(cloudBBackupDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName)));
+
+            // 6. Unhydrated .icloud stub in source -> SourceCloudFilesNotDownloaded refusal
+            var stubPath = Path.Combine(cloudABackupDir, ".civic-vault.db.icloud");
+            await File.WriteAllTextAsync(stubPath, "stub", ct);
+            try
+            {
+                var stubReq = coordinatorOwner.BuildBackupMigrationRequest(
+                    InnvtBackupProvider.CustomFolder,
+                    cloudBDir,
+                    InnvtBackupCadence.Daily,
+                    keyFingerprintSha256: adapter.KeyFingerprintSha256);
+                var stubRes = await migCoordinator.MigrateAsync(stubReq, cancellationToken: ct);
+                Assert.Equal(InnvtBackupMigrationStatus.SourceCloudFilesNotDownloaded, stubRes.Status);
+                Assert.NotEmpty(stubRes.UnhydratedCloudFiles);
+            }
+            finally
+            {
+                File.Delete(stubPath);
+            }
+
+            // 7. CloudA -> CloudB with RemoveAfterVerifiedCommit (Move): CloudB verified, CloudA backup cleaned, live-vault untouched!
+            var toCloudBReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                cloudBDir,
+                InnvtBackupCadence.Daily,
+                InnvtBackupOldDestinationDisposition.RemoveAfterVerifiedCommit,
+                InnvtBackupTargetConflictResolution.Prompt,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var toCloudBRes = await migCoordinator.MigrateAsync(toCloudBReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Succeeded, toCloudBRes.Status);
+            Assert.True(File.Exists(Path.Combine(cloudBBackupDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName)));
+            Assert.True(File.Exists(Path.Combine(cloudBBackupDir, InnvtBackupArchiveManifest.FileName)));
+            Assert.False(File.Exists(Path.Combine(cloudABackupDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName)));
+            Assert.False(File.Exists(Path.Combine(cloudABackupDir, InnvtBackupArchiveManifest.FileName)));
+            Assert.True(File.Exists(liveDbPath), "Move cleanup must NEVER touch live-vault.");
+
+            // 8. 3-way target conflict: CloudB -> LocalOnly (which still has backup from step 1!)
+            var conflictPromptReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.LocalOnly,
+                null,
+                InnvtBackupCadence.Daily,
+                InnvtBackupOldDestinationDisposition.KeepOldCopy,
+                InnvtBackupTargetConflictResolution.Prompt,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var conflictPromptRes = await migCoordinator.MigrateAsync(conflictPromptReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.TargetBackupConflict, conflictPromptRes.Status);
+            Assert.NotNull(conflictPromptRes.Conflict);
+            Assert.True(conflictPromptRes.Conflict.HasManifest);
+            Assert.True(conflictPromptRes.Conflict.IsVerifiedIntact);
+            Assert.True(conflictPromptRes.Conflict.KeyFingerprintMatches);
+
+            // 8a. Cancel conflict leaves active endpoint unchanged
+            var cancelRes = await migCoordinator.MigrateAsync(
+                conflictPromptReq with { ConflictResolution = InnvtBackupTargetConflictResolution.Cancel },
+                cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Cancelled, cancelRes.Status);
+            Assert.Equal(Path.GetFullPath(cloudBBackupDir), Path.GetFullPath(coordinatorOwner.ResolveActiveBackupDirectory()));
+
+            // 8b. OverwriteTargetWithCurrent updates target cleanly
+            var overwriteRes = await migCoordinator.MigrateAsync(
+                conflictPromptReq with { ConflictResolution = InnvtBackupTargetConflictResolution.OverwriteTargetWithCurrent },
+                cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Succeeded, overwriteRes.Status);
+            Assert.Equal(InnvtBackupProvider.LocalOnly, coordinatorOwner.CurrentState.BackupProvider);
+
+            // 8c. RestoreFromExistingTarget restores a distinct verified SQLCipher backup into live-vault!
+            var altVaultDir = Path.Combine(tempRoot, "alt-live");
+            Directory.CreateDirectory(altVaultDir);
+            var altDbPath = Path.Combine(altVaultDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName);
+            var altVault = new RashtreeyaVaultStore(altDbPath, vaultPassphrase, "0.1.0");
+            await altVault.InitializeAsync(ct);
+            var restoredTargetPolicy = engine.DeconstructPolicyOffline(
+                documentId: "wave38-target-restore-bill",
+                title: "Restored Constitutional Archive Bill, 2027",
+                rawPrimaryText: CivicSampleCorpus.SampleFinanceBillRawText,
+                sourceAttribution: "sansad.in · Bill 99 of 2027",
+                languageCode: "hi-IN");
+            await altVault.UpsertPolicyAsync(restoredTargetPolicy, ct);
+            SqliteConnection.ClearAllPools();
+
+            // Seed conflictRestoreBackupDir with a verified backup exported from altVault
+            var seedRestoreReq = new InnvtBackupMigrationRequest
+            {
+                AppId = RashtreeyaOnboardingCoordinator.ApplicationId,
+                AppVersion = "0.1.0",
+                DatabaseSchemaVersion = RashtreeyaVaultStore.CurrentSchemaVersion,
+                KeyFingerprintSha256 = adapter.KeyFingerprintSha256,
+                LiveVaultDirectory = altVaultDir,
+                Source = new InnvtBackupEndpoint(InnvtBackupProvider.LocalOnly, Path.Combine(tempRoot, "dummy-src"), InnvtBackupCadence.Daily),
+                Target = new InnvtBackupEndpoint(InnvtBackupProvider.CustomFolder, conflictRestoreBackupDir, InnvtBackupCadence.Daily),
+                OldDisposition = InnvtBackupOldDestinationDisposition.KeepOldCopy,
+                ConflictResolution = InnvtBackupTargetConflictResolution.OverwriteTargetWithCurrent,
+            };
+            var seededRes = await migCoordinator.MigrateAsync(seedRestoreReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Succeeded, seededRes.Status);
+
+            var restoreReq = coordinatorOwner.BuildBackupMigrationRequest(
+                InnvtBackupProvider.CustomFolder,
+                conflictRestoreDir,
+                InnvtBackupCadence.Weekly,
+                InnvtBackupOldDestinationDisposition.KeepOldCopy,
+                InnvtBackupTargetConflictResolution.RestoreFromExistingTarget,
+                keyFingerprintSha256: adapter.KeyFingerprintSha256);
+            var restoreRes = await migCoordinator.MigrateAsync(restoreReq, cancellationToken: ct);
+            Assert.Equal(InnvtBackupMigrationStatus.Succeeded, restoreRes.Status);
+            var verifiedLiveAfterRestore = new RashtreeyaVaultStore(liveDbPath, vaultPassphrase, "0.1.0");
+            var restoredPolicyFromLive = await verifiedLiveAfterRestore.GetPolicyAsync("wave38-target-restore-bill", ct);
+            Assert.NotNull(restoredPolicyFromLive);
+            Assert.Equal(restoredTargetPolicy.Title, restoredPolicyFromLive.Title);
+
+            // 9. Crash recovery: orphaned staging directory + interrupted journal cleaned cleanly on startup
+            var orphanStaging = Path.Combine(conflictRestoreBackupDir, ".innvt-migration-staging-crashed01");
+            Directory.CreateDirectory(orphanStaging);
+            await File.WriteAllTextAsync(Path.Combine(orphanStaging, "partial.tmp"), "incomplete", ct);
+            var journalStore = new FileBackupMigrationJournalStore(stateDir);
+            await journalStore.SaveAsync(new InnvtBackupMigrationJournalEntry
+            {
+                MigrationId = "crashed01",
+                Stage = InnvtBackupMigrationStage.ExportingSnapshot,
+                Source = new InnvtBackupEndpoint(InnvtBackupProvider.LocalOnly, nowDir, InnvtBackupCadence.Daily),
+                Target = new InnvtBackupEndpoint(InnvtBackupProvider.CustomFolder, conflictRestoreBackupDir, InnvtBackupCadence.Weekly),
+                StagingDirectoryPath = orphanStaging,
+                Disposition = InnvtBackupOldDestinationDisposition.RemoveAfterVerifiedCommit,
+                UpdatedUtc = DateTimeOffset.UtcNow,
+            }, ct);
+
+            var recoveryReport = await coordinatorOwner.RecoverInterruptedBackupMigrationAsync(vaultPassphrase, ct);
+            Assert.True(recoveryReport.FoundInterruptedMigration);
+            Assert.True(recoveryReport.CleanedStagingDirectoriesCount >= 1);
+            Assert.False(Directory.Exists(orphanStaging));
+            Assert.Null(await journalStore.LoadAsync(ct));
+
+            // 10. Apache-2.0 OpenSource contract migration coordinator parity
+            using var ossMigCoordinator = RashtreeyaOnboardingCoordinator.CreateOpenSourceBackupMigrationCoordinator(
+                ossStateDir,
+                adapter);
+            var ossReq = new InnvtContractBackupMigrationRequest
+            {
+                AppId = RashtreeyaOnboardingCoordinator.ApplicationId,
+                AppVersion = "0.1.0",
+                DatabaseSchemaVersion = RashtreeyaVaultStore.CurrentSchemaVersion,
+                KeyFingerprintSha256 = adapter.KeyFingerprintSha256,
+                LiveVaultDirectory = coordinatorOwner.LiveVaultDirectory,
+                Source = new InnvtContractBackupEndpoint(InnvtContractBackupProvider.LocalOnly, ossSourceDir, InnvtContractBackupCadence.Daily),
+                Target = new InnvtContractBackupEndpoint(InnvtContractBackupProvider.CustomFolder, ossTargetDir, InnvtContractBackupCadence.Weekly),
+                OldDisposition = InnvtContractBackupOldDestinationDisposition.KeepOldCopy,
+                ConflictResolution = InnvtContractBackupTargetConflictResolution.Prompt,
+            };
+            var ossRes = await ossMigCoordinator.MigrateAsync(ossReq, cancellationToken: ct);
+            Assert.Equal(InnvtContractBackupMigrationStatus.Succeeded, ossRes.Status);
+            Assert.True(File.Exists(Path.Combine(ossTargetDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName)));
+            Assert.False(File.Exists(Path.Combine(ossTargetDir, RashtreeyaBackupSnapshotTransferAdapter.VaultDatabaseFileName + "-wal")));
+            Assert.True(File.Exists(Path.Combine(ossTargetDir, InnvtContractBackupArchiveManifest.FileName)));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class FixedFreeSpaceBackupProbe(long availableFreeBytes) : IBackupDestinationProbe
+    {
+        public string NormalizeCanonicalPath(string path) =>
+            FileSystemBackupDestinationProbe.Instance.NormalizeCanonicalPath(path);
+
+        public async Task<InnvtBackupDestinationProbeResult> ProbeWriteAccessAsync(string targetDirectory, CancellationToken cancellationToken)
+        {
+            var real = await FileSystemBackupDestinationProbe.Instance.ProbeWriteAccessAsync(targetDirectory, cancellationToken);
+            return real with { AvailableFreeBytes = availableFreeBytes };
+        }
+
+        public Task<IReadOnlyList<string>> DetectUnhydratedCloudStubsAsync(string directory, CancellationToken cancellationToken) =>
+            FileSystemBackupDestinationProbe.Instance.DetectUnhydratedCloudStubsAsync(directory, cancellationToken);
+
+        public long? TryGetAvailableFreeSpaceBytes(string targetDirectory) => availableFreeBytes;
+    }
+
     private sealed class InMemoryTransferKeyProvider : ICustodyTransferMasterKeyProvider
     {
         private readonly Dictionary<string, byte[]> _store = new(StringComparer.Ordinal);
